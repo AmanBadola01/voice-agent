@@ -7,3 +7,6 @@ openai>=1.74,<4
 chromadb==1.5.9
 pypdf==7.3.1
 python-docx==1.2.0
+# Phase 4: read-only lookup API (pinned from working venv)
+fastapi==0.166.0
+uvicorn==0.56.0

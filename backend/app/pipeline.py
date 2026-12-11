@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import uuid
+
 from loguru import logger
 
 from pipecat.frames.frames import LLMRunFrame
@@ -18,9 +21,16 @@ from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
 from app.config import Settings, get_settings
+from app.memory.recall import build_background_note, build_resume_note
+from app.memory.store import MemoryStore
+from app.memory.summarize import summarize_session
+from app.memory.tap import TranscriptTap
 from app.personas import Persona
 from app.rag.processor import RagContextProcessor
 from app.rag.store import RagStore
+
+# Hang-up summary tasks live here so they finish after disconnect.
+_background_tasks: set[asyncio.Task] = set()
 
 
 def _build_stt(settings: Settings) -> GroqSTTService:
@@ -82,6 +92,7 @@ async def run_voice_bot(
     runner_args: RunnerArguments,
     *,
     persona: Persona,
+    session_id: str | None = None,
 ) -> None:
     # Wire transport, STT, LLM, and TTS into one Pipecat worker and run until disconnect.
     settings = get_settings()
@@ -92,6 +103,23 @@ async def run_voice_bot(
         persona.kokoro_voice,
     )
 
+    memory = MemoryStore()
+    await asyncio.to_thread(memory.ensure_schema)
+    resumed = False
+    if session_id and await asyncio.to_thread(memory.session_exists, session_id):
+        resumed = True
+    else:
+        if session_id:
+            logger.warning("memory: session {} not found, starting fresh", session_id)
+        session_id = uuid.uuid4().hex[:12]
+        await asyncio.to_thread(memory.create_session, session_id, persona.id)
+    logger.info(
+        "memory: session {} {} (persona={})",
+        session_id,
+        "resumed" if resumed else "opened",
+        persona.id,
+    )
+
     stt = _build_stt(settings)
     llm = _build_llm(settings, persona)
     tts = _build_tts(persona)
@@ -99,14 +127,22 @@ async def run_voice_bot(
     context = LLMContext()
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(context)
     rag = RagContextProcessor(_open_rag_store(settings), top_k=settings.rag_top_k)
+    # One tap per frame source: aggregators swallow what they handle, so each
+    # tap sits just before its frames get consumed.
+    tap_chat = TranscriptTap(memory, session_id, name="chat", watch=("chat",))
+    tap_voice = TranscriptTap(memory, session_id, name="voice", watch=("voice",))
+    tap_reply = TranscriptTap(memory, session_id, name="reply", watch=("reply",))
 
     pipeline = Pipeline(
         [
             transport.input(),
+            tap_chat,
             stt,
+            tap_voice,
             user_aggregator,
             rag,
             llm,
+            tap_reply,
             tts,
             transport.output(),
             assistant_aggregator,
@@ -126,6 +162,13 @@ async def run_voice_bot(
     async def on_client_connected(transport_obj, client):  # noqa: ARG001
         # Greet the user when the browser WebRTC session is ready.
         logger.info("Client connected (persona={})", persona.id)
+        if resumed:
+            note = await asyncio.to_thread(build_resume_note, memory, session_id)
+        else:
+            note = await asyncio.to_thread(build_background_note, memory, session_id)
+        if note:
+            context.add_message({"role": "developer", "content": note})
+            logger.info("memory: history injected ({} chars)", len(note))
         context.add_message(
             {
                 "role": "developer",
@@ -136,8 +179,25 @@ async def run_voice_bot(
 
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport_obj, client):  # noqa: ARG001
-        # Stop the pipeline when the browser disconnects.
+        # Save any unfinished reply, close the session, summarize in the
+        # background, then stop the pipeline.
         logger.info("Client disconnected")
+        try:
+            await tap_reply.flush()
+            await asyncio.to_thread(memory.finish_session, session_id)
+            logger.info("memory: session {} closed", session_id)
+        except Exception as exc:
+            logger.warning("memory: session close failed ({})", exc)
+        task = asyncio.create_task(
+            summarize_session(
+                memory,
+                session_id,
+                groq_api_key=settings.groq_api_key,
+                groq_model=settings.groq_llm_model,
+            )
+        )
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
         await runner.cancel()
 
     await runner.run()

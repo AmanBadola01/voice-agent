@@ -41,16 +41,16 @@ Total API cost: **$0** (free Groq + Gemini keys).
 
 ## Phase 4 — Memory 🔄 (docs updated, build next)
 
-- [x] Step 0: docs pass — Postgres decision, recall + resume scope, single-README rule
-- [ ] Step A: Postgres database + schema (`sessions`, `turns`) on your laptop
-- [ ] Step B: transcript tap + session writer wired into `backend/app/pipeline.py`
-- [ ] Step C: call recording — one WAV per session under `backend/recordings/`
-- [ ] Step D: recall injection + resume by session id (continue where you left off)
-- [ ] Step E: summary + stats on hang-up (Groq background model)
-- [ ] Step F: FastAPI lookups — list/get sessions, transcript, recording, summary, metrics
-- [ ] **You (Step G):** live test — call, resume it, fetch transcript + recording + summary
+- [x] Step 0: docs pass — SQLite decision (Postgres deferred), recall + resume scope, single-README rule
+- [x] Step A: SQLite database + schema (`sessions`, `turns`) — no server (Postgres deferred)
+- [x] Step B: transcript tap + session writer wired into `backend/app/pipeline.py`
+- [x] Step C: recall injection + resume by session id (continue where you left off)
+- [x] Step D: summary + stats on hang-up from transcription (Groq background model)
+- [x] Step E: FastAPI lookups — list/get sessions, transcript, summary, metrics (recording endpoint deferred)
+- [ ] **You (Step F):** live test — call, resume it, fetch transcript + summary
+- [ ] Deferred: audio recording (one WAV per session) → Phase 7 polish
 
-**Done when:** After a call, transcript, recording, summary, and stats return real data; resuming an old conversation continues with its context.
+**Done when:** After a call, transcript, summary, and stats return real data; resuming an old conversation continues with its context.
 
 ## Phase 5 — Web pages
 

@@ -13,7 +13,7 @@ _BACKEND_DIR = Path(__file__).resolve().parent.parent
 _ENV_PATH = _BACKEND_DIR / ".env"
 
 # Live-answer model runs on Gemini (generous free tier); Groq keeps STT + background tasks.
-_DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+_DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 # Groq chat model, kept for background tasks (summary/sentiment) in later phases.
 _DEFAULT_GROQ_LLM_MODEL = "openai/gpt-oss-120b"

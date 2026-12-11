@@ -10,11 +10,11 @@ A **browser voice call-center bot** for Assignment 15. You speak in the micropho
 |------|------------|
 | Voice pipeline | Pipecat (Python) |
 | Ears (speech-to-text) | Groq Whisper (`whisper-large-v3-turbo`) |
-| Brain (live answers) | Gemini (`gemini-3.8-flash`) |
+| Brain (live answers) | Gemini (`gemini-3.5-flash-lite`) |
 | Brain (background tasks) | Groq (summary/sentiment, later phases) |
 | Mouth (text-to-speech) | Kokoro (runs on your PC, no key) |
 | Browser audio | SmallWebRTC (self-hosted) |
-| API server (Phase 4) | FastAPI + PostgreSQL (sessions, transcripts, summaries) |
+| API server (Phase 4) | FastAPI + SQLite (sessions, transcripts, summaries) |
 | Document search | ChromaDB + local embeddings (Phase 3) |
 | Web UI (later phases) | Next.js + Pipecat React SDK |
 
@@ -50,4 +50,4 @@ The PDF mentions WebSocket for browser audio. We use **WebRTC** because Pipecat 
 
 ## Current phase
 
-**Phase 4 (memory)** — docs updated, build next (PostgreSQL + recall + resume). Phase 3 code is complete; one live voice proof (Step E) still to run.
+**Phase 4 (memory)** — Step A done (SQLite live); Step B next (transcript tap). Recording deferred to Phase 7. Phase 3 code is complete; one live voice proof (Step E) still to run.
