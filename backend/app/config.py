@@ -13,7 +13,7 @@ _BACKEND_DIR = Path(__file__).resolve().parent.parent
 _ENV_PATH = _BACKEND_DIR / ".env"
 
 # Live-answer model runs on Gemini (generous free tier); Groq keeps STT + background tasks.
-_DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
+_DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 # Groq chat model, kept for background tasks (summary/sentiment) in later phases.
 _DEFAULT_GROQ_LLM_MODEL = "openai/gpt-oss-120b"
@@ -25,6 +25,13 @@ def _load_env_file() -> None:
 
 
 @dataclass(frozen=True)
+class RagSettings:
+    chroma_dir: str
+    docs_dir: str
+    top_k: int
+
+
+@dataclass(frozen=True)
 class Settings:
     groq_api_key: str
     gemini_api_key: str
@@ -33,6 +40,10 @@ class Settings:
     groq_stt_model: str
     kokoro_voice: str
     system_prompt: str
+    chroma_dir: str
+    rag_docs_dir: str
+    rag_top_k: int
+    rag_enabled: bool
 
 
 def _require_key(name: str) -> str:
@@ -45,9 +56,20 @@ def _require_key(name: str) -> str:
     return value
 
 
+def get_rag_settings() -> RagSettings:
+    # Read RAG settings without needing API keys (ingest runs fully locally).
+    _load_env_file()
+    return RagSettings(
+        chroma_dir=os.getenv("CHROMA_DIR", "") or str(_BACKEND_DIR / "data" / "chroma"),
+        docs_dir=os.getenv("RAG_DOCS_DIR", "") or str(_BACKEND_DIR / "documents"),
+        top_k=int(os.getenv("RAG_TOP_K", "") or "3"),
+    )
+
+
 def get_settings() -> Settings:
     # Read settings from the environment and fail fast if a key is missing.
     _load_env_file()
+    rag = get_rag_settings()
     return Settings(
         groq_api_key=_require_key("GROQ_API_KEY"),
         gemini_api_key=_require_key("GEMINI_API_KEY"),
@@ -63,4 +85,9 @@ def get_settings() -> Settings:
                 "Answer clearly in one or two sentences unless the user asks for more."
             ),
         ),
+        chroma_dir=rag.chroma_dir,
+        rag_docs_dir=rag.docs_dir,
+        rag_top_k=rag.top_k,
+        rag_enabled=os.getenv("RAG_ENABLED", "1").strip().lower()
+        not in ("0", "false", "no", "off"),
     )

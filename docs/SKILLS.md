@@ -15,7 +15,7 @@ Simple list of what you learn or use while building. Not AgentWorks skills — *
 - **FastAPI** — REST API for sessions, transcripts, uploads (later)
 - **Next.js** — call UI and dashboards (later)
 - **ChromaDB** — vector store for document RAG (later)
-- **SQLite** — call history and metrics (later)
+- **PostgreSQL** — call history, transcripts, summaries (Phase 4)
 
 ## AI services
 

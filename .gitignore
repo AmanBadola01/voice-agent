@@ -39,3 +39,8 @@ Desktop.ini
 *.log
 tmp/
 temp/
+
+# Phase 3: local RAG data (never commit user documents or the vector DB)
+backend/data/
+backend/documents/*
+!backend/documents/README.md

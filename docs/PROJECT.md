@@ -2,7 +2,7 @@
 
 ## What we are building
 
-A **browser voice call-center bot** for Assignment 15. You speak in the microphone, the bot answers out loud, and later it can use your uploaded documents to answer questions.
+A **browser voice call-center bot** for Assignment 15. You speak in the microphone, the bot answers out loud, and answers questions from your uploaded documents (Phase 3).
 
 ## Stack (zero paid APIs)
 
@@ -10,24 +10,27 @@ A **browser voice call-center bot** for Assignment 15. You speak in the micropho
 |------|------------|
 | Voice pipeline | Pipecat (Python) |
 | Ears (speech-to-text) | Groq Whisper (`whisper-large-v3-turbo`) |
-| Brain (chat) | Groq `llama-3.3-70b-versatile` |
+| Brain (live answers) | Gemini (`gemini-3.8-flash`) |
+| Brain (background tasks) | Groq (summary/sentiment, later phases) |
 | Mouth (text-to-speech) | Kokoro (runs on your PC, no key) |
 | Browser audio | SmallWebRTC (self-hosted) |
-| API server (later phases) | FastAPI + SQLite |
-| Document search (later phases) | ChromaDB + local embeddings |
+| API server (Phase 4) | FastAPI + PostgreSQL (sessions, transcripts, summaries) |
+| Document search | ChromaDB + local embeddings (Phase 3) |
 | Web UI (later phases) | Next.js + Pipecat React SDK |
 
-## Only secret you need
+## Secrets you need
 
-One free **Groq API key** (`GROQ_API_KEY`). Kokoro and the runner do not need keys.
+Two free keys: **Groq** (`GROQ_API_KEY`, speech-to-text) and **Gemini** (`GEMINI_API_KEY`, answers). Kokoro, ChromaDB, and the runner need no keys.
 
 ## Folder layout
 
 ```
 voice-agent/
-  docs/          ← plans and project notes (this folder)
-  backend/       ← Python bot, API (grows over phases)
-  frontend/      ← Next.js app (Phase 5)
+  docs/              ← plans and project notes (this folder)
+  backend/           ← Python bot, API (grows over phases)
+  backend/app/rag/   ← document brain: reader, store, turn hook (Phase 3)
+  backend/documents/ ← drop PDF/TXT/DOCX here, then ingest (Phase 3)
+  frontend/          ← Next.js app (Phase 5)
 ```
 
 ## Where we work
@@ -47,4 +50,4 @@ The PDF mentions WebSocket for browser audio. We use **WebRTC** because Pipecat 
 
 ## Current phase
 
-**Phase 0 (setup)** and **Phase 1 (first voice loop)** — get a working talk-back bot in the browser.
+**Phase 4 (memory)** — docs updated, build next (PostgreSQL + recall + resume). Phase 3 code is complete; one live voice proof (Step E) still to run.

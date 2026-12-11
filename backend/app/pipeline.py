@@ -19,6 +19,8 @@ from pipecat.workers.runner import WorkerRunner
 
 from app.config import Settings, get_settings
 from app.personas import Persona
+from app.rag.processor import RagContextProcessor
+from app.rag.store import RagStore
 
 
 def _build_stt(settings: Settings) -> GroqSTTService:
@@ -53,6 +55,20 @@ def _build_tts(persona: Persona) -> KokoroTTSService:
     )
 
 
+def _open_rag_store(settings: Settings) -> RagStore | None:
+    # Open the document store; voice works without it if anything goes wrong.
+    if not settings.rag_enabled:
+        logger.info("RAG disabled by settings")
+        return None
+    try:
+        store = RagStore(settings.chroma_dir)
+    except Exception as exc:
+        logger.warning("RAG disabled, ChromaDB failed to open: {}", exc)
+        return None
+    logger.info("RAG enabled ({} chunk(s) stored)", store.count)
+    return store
+
+
 def _opening_greeting_instruction(persona: Persona) -> str:
     # Nudge the model to open in character without reading the preview line verbatim.
     return (
@@ -82,12 +98,14 @@ async def run_voice_bot(
 
     context = LLMContext()
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(context)
+    rag = RagContextProcessor(_open_rag_store(settings), top_k=settings.rag_top_k)
 
     pipeline = Pipeline(
         [
             transport.input(),
             stt,
             user_aggregator,
+            rag,
             llm,
             tts,
             transport.output(),

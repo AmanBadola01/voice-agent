@@ -1,11 +1,13 @@
 # Voice Agent (Assignment 15)
 
-Browser voice call-center bot built on **Pipecat**, **Groq**, and **Kokoro**. See `docs/PROJECT.md`, `docs/PLAN.md`, and `docs/SKILLS.md`.
+Browser voice call-center bot built on **Pipecat**, **Groq**, **Gemini**, **Kokoro**, and **ChromaDB**. See `docs/PROJECT.md`, `docs/PLAN.md`, and `docs/SKILLS.md`.
+
+Docs rule: this file plus `docs/` hold every project instruction. Do not add per-folder READMEs.
 
 ## Quick start (Windows)
 
-1. Get a free API key from [Groq Console](https://console.groq.com/).
-2. Copy `backend/env.example` to `backend/.env` and set `GROQ_API_KEY`.
+1. Get free API keys from [Groq Console](https://console.groq.com/) and [Google AI Studio](https://aistudio.google.com/apikey).
+2. Copy `backend/env.example` to `backend/.env` and set `GROQ_API_KEY` and `GEMINI_API_KEY`.
 3. Create the venv (Python 3.12 via uv, packages only in `backend/.venv`):
 
 ```bat
@@ -39,11 +41,14 @@ We use **WebRTC** (SmallWebRTC) for browser audio, not raw WebSocket, for lower 
 | `docs/PLAN.md` | Phase-wise plan |
 | `docs/WINDOWS_SETUP.md` | Python 3.12 venv and Windows fixes |
 | `backend/` | Pipecat bot (Phase 1+) |
+| `backend/app/rag/` | Document brain: reader, store, turn hook (Phase 3) |
+| `backend/documents/` | Your RAG files: drop PDF/TXT/DOCX here, then ingest |
+| `backend/previews/` | Persona voice sample WAVs (see below) |
 | `frontend/` | Next.js UI (Phase 5) |
 
 ## Persona voice previews
 
-After editing personas in `backend/app/personas.py`, regenerate sample clips:
+Short WAV samples for each persona (`support`, `tech`, `sales`, `general`), made with the same local Kokoro models as the voice bot. After editing personas in `backend/app/personas.py`, regenerate sample clips:
 
 ```bat
 cd backend
@@ -51,3 +56,20 @@ scripts\preview_voices.bat
 ```
 
 WAV files are written to `backend/previews/` (no API keys needed).
+
+## Frontend (Phase 5)
+
+Next.js call UI will live in `frontend/`. Until then, use the built-in Pipecat browser client at the URL printed when you run the bot.
+
+## Document brain (RAG)
+
+Ask the bot about your own files. Drop PDF, TXT, or DOCX files into
+`backend/documents/` (bot stopped), then run:
+
+```bat
+cd backend
+scripts\ingest_docs.bat
+```
+
+Then start the bot and ask about them on your next call. Fully local:
+ChromaDB plus the file readers need no API keys. Details: `docs/PLAN.md` (Phase 3).
