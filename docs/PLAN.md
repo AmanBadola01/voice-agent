@@ -1,5 +1,4 @@
 # Phase-wise build plan
-
 Total API cost: **$0** (free Groq + Gemini keys).
 
 ## Phase 0 — Setup (workbench) ✅ (on your PC)
@@ -7,7 +6,7 @@ Total API cost: **$0** (free Groq + Gemini keys).
 - [x] Folder structure under `C:\Users\atule\Desktop\voice-agent`
 - [x] Docs: `PROJECT.md`, `SKILLS.md`, this file, `WINDOWS_SETUP.md`
 - [x] `backend/.venv` with Python 3.12 (uv) and Pipecat 1.18
-- [ ] **You:** copy `backend/env.example` → `backend/.env` and add `GROQ_API_KEY` and `GEMINI_API_KEY`
+- [x] **You:** copy `backend/env.example` → `backend/.env` and add `GROQ_API_KEY` and `GEMINI_API_KEY`
 
 **Done when:** `backend/bot.py` starts and the browser client loads.
 

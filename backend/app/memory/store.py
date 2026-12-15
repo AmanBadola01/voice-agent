@@ -132,6 +132,17 @@ class MemoryStore:
         finally:
             conn.close()
 
+    def set_persona(self, session_id: str, persona_id: str) -> None:
+        conn = self._connect()
+        try:
+            conn.execute(
+                "UPDATE sessions SET persona_id = ? WHERE id = ?",
+                (persona_id, session_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
     def finish_session(self, session_id: str) -> None:
         conn = self._connect()
         try:

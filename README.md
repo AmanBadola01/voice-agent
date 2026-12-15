@@ -17,14 +17,16 @@ scripts\setup_venv.bat
 
 If setup fails on `loudness` DLLs, read `docs/WINDOWS_SETUP.md`.
 
-4. Run the voice bot:
+4. Start the whole backend (memory API + voice bot) with one command:
 
 ```bat
 cd backend
-scripts\run_bot.bat
+scripts\run_all.bat
 ```
 
-5. Open the URL printed in the terminal (usually `http://localhost:7860/client`), allow the microphone, and click **Connect**.
+(To run them separately: `scripts\run_api.bat` and `scripts\run_bot.bat`.)
+
+5. Open the URL printed in the terminal (usually `http://localhost:7860/client`), allow the microphone, and click **Connect**. The memory API listens on `http://127.0.0.1:8000`.
 
 First run may take ~20s while Kokoro downloads voice models.
 

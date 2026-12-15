@@ -113,6 +113,10 @@ async def run_voice_bot(
             logger.warning("memory: session {} not found, starting fresh", session_id)
         session_id = uuid.uuid4().hex[:12]
         await asyncio.to_thread(memory.create_session, session_id, persona.id)
+    if resumed:
+        # A reconnect may carry a new persona: the stored session follows
+        # whoever speaks now, so typed chat stays in the same voice.
+        await asyncio.to_thread(memory.set_persona, session_id, persona.id)
     logger.info(
         "memory: session {} {} (persona={})",
         session_id,

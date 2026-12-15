@@ -61,3 +61,16 @@ class RagStore:
             )
             for d, m, dist in zip(docs, metas, dists)
         ]
+
+    def list_sources(self) -> list[dict]:
+        # Ingested file names + chunk counts, alphabetical. Reads only the
+        # stored metadatas, never the chunk texts.
+        got = self._collection.get(include=["metadatas"])
+        counts: dict[str, int] = {}
+        for meta in got.get("metadatas") or []:
+            source = (meta or {}).get("source", "")
+            if source:
+                counts[source] = counts.get(source, 0) + 1
+        return [
+            {"name": name, "chunks": counts[name]} for name in sorted(counts)
+        ]
