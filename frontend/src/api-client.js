@@ -98,6 +98,12 @@ export function uploadDocument(file, onProgress) {
   });
 }
 
+export function deleteDocument(name) {
+  return request(`/api/documents/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+  });
+}
+
 /** Map API turn rows to AgentConsole transcript shape. */
 export function mapApiTurns(turns) {
   return (turns || []).map((t) => ({

@@ -1302,3 +1302,10 @@ body.page-scroll .page { height: auto; min-height: 100vh; overflow: visible; }
 .login-switch__btn:hover {
   color: #fff;
 }
+
+/* Per-document remove button (Agent console attached-documents list). */
+.ac-doc { display: flex; align-items: center; gap: 8px; }
+.ac-doc__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-doc__remove { flex: 0 0 auto; width: 22px; height: 22px; line-height: 1; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 50%; background: transparent; color: rgba(255, 255, 255, 0.7); font-size: 0.85rem; cursor: pointer; padding: 0; }
+.ac-doc__remove:hover { color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+.ac-doc__remove:disabled { opacity: 0.4; cursor: default; }

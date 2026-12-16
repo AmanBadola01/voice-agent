@@ -44,6 +44,18 @@ class RagStore:
         )
         return len(chunks)
 
+    def delete_source(self, source: str) -> int:
+        # Remove every chunk ingested from one file; returns how many went away.
+        source = source.strip()
+        if not source or self._collection.count() == 0:
+            return 0
+        rows = self._collection.get(where={"source": source})
+        ids = rows.get("ids") or []
+        if not ids:
+            return 0
+        self._collection.delete(ids=ids)
+        return len(ids)
+
     def list_sources(self) -> list[dict]:
         """Return ingested file names with chunk counts."""
         if self._collection.count() == 0:

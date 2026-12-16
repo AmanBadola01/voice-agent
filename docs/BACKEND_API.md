@@ -78,14 +78,17 @@ New sessions get a 12-char uuid id from the pipeline.
 There is no HTTP route for personas or previews today; the next UI needs
 `GET /api/personas` + preview streaming if it wants them over HTTP.
 
-## RAG ingest (CLI-only today)
+## RAG ingest (CLI + HTTP)
 
 1. Drop PDF/TXT/DOCX into `backend/documents/` (bot stopped).
 2. Run `scripts\ingest_docs.bat` from `backend/`.
 3. Local ChromaDB (`backend/data/`); no API keys needed.
 
-The next UI needs `POST /api/documents` + `GET /api/documents` if uploads
-must work from the browser.
+| Method + path | Returns |
+|---------------|---------|
+| `GET /api/documents` | `{"documents": [{file, chunks}]}` (from the vector store) |
+| `POST /api/documents` | `{"file": ..., "chunks": <int>}` (multipart `file`; saves + ingests) |
+| `DELETE /api/documents/{filename}` | `{"file": ..., "removed_chunks": <int>, "removed_file": <bool>}` (404 when unknown; also deletes the file so re-ingest can't bring it back) |
 
 ## Storage
 

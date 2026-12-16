@@ -6,6 +6,7 @@ import {
   mapApiDocuments,
   mapApiTurns,
   uploadDocument,
+  deleteDocument,
 } from "./api-client.js";
 import { ACCEPTED_EXTENSIONS } from "./config.js";
 import { resolvePersonaId } from "./personas.js";
@@ -249,6 +250,12 @@ export class AgentAPI {
     } catch {
       this.docs = [];
     }
+  }
+
+  async removeDoc(name) {
+    await deleteDocument(name);
+    await this._refreshDocs();
+    return this.getDocs();
   }
 
   _startPoll() {

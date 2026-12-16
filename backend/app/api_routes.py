@@ -87,3 +87,26 @@ async def api_upload_document(file: UploadFile = File(...)) -> dict:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"ingest failed: {exc}") from exc
     return {"file": dest.name, "chunks": count}
+
+@router.delete("/api/documents/{filename}")
+def api_delete_document(filename: str) -> dict:
+    name = Path(filename).name.strip()
+    if not name or name in (".", ".."):
+        raise HTTPException(status_code=400, detail="invalid file name")
+    settings = get_rag_settings()
+    docs_dir = Path(settings.docs_dir)
+    dest = docs_dir / name
+    with _ingest_lock:
+        try:
+            removed_chunks = _open_rag().delete_source(name)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500, detail=f"document store unreadable: {exc}"
+            ) from exc
+        removed_file = False
+        if dest.is_file():
+            dest.unlink()
+            removed_file = True
+    if removed_chunks == 0 and not removed_file:
+        raise HTTPException(status_code=404, detail="document not found")
+    return {"file": name, "removed_chunks": removed_chunks, "removed_file": removed_file}

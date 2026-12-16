@@ -66,6 +66,8 @@ export default function AgentConsole({
   const [docs, setDocs] = useState(() => agentAPI.getDocs());
   const [uploads, setUploads] = useState({});
   const [rejectMsg, setRejectMsg] = useState("");
+  const [deleteMsg, setDeleteMsg] = useState("");
+  const [removing, setRemoving] = useState(null);
   const [stick, setStick] = useState(true);
   const listRef = useRef(null);
   const lockRef = useRef(false);
@@ -162,6 +164,20 @@ export default function AgentConsole({
     if (!f) return;
     setRejectMsg("");
     void agentAPI.attachFile(f);
+  };
+
+  const onRemoveDoc = (name) => {
+    if (removing) return;
+    setDeleteMsg("");
+    if (!window.confirm(`Remove ${name}? The file is deleted and answers stop using it.`)) {
+      return;
+    }
+    setRemoving(name);
+    agentAPI
+      .removeDoc(name)
+      .then((docs) => setDocs(docs))
+      .catch(() => setDeleteMsg(`Couldn't remove ${name} - please try again.`))
+      .finally(() => setRemoving(null));
   };
 
   const busy = thinking || micState === "recording";
@@ -300,7 +316,19 @@ export default function AgentConsole({
         <ul className="ac-docs__list">
           {docs.map((d) => (
             <li key={d.id} className="ac-doc">
-              {d.name} - {d.chunks} chunks
+              <span className="ac-doc__name">
+                {d.name} - {d.chunks} chunks
+              </span>
+              <button
+                type="button"
+                className="ac-doc__remove"
+                onClick={() => onRemoveDoc(d.name)}
+                disabled={removing === d.name}
+                aria-label={`Remove ${d.name}`}
+                title={`Remove ${d.name}`}
+              >
+                ×
+              </button>
             </li>
           ))}
         </ul>
@@ -319,6 +347,7 @@ export default function AgentConsole({
           )
         )}
         {rejectMsg && <p className="ac-error">{rejectMsg}</p>}
+        {deleteMsg && <p className="ac-error">{deleteMsg}</p>}
       </div>
 
       <button type="button" className="ac-browse" onClick={onBrowseSessions}>
