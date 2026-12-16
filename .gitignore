@@ -44,3 +44,9 @@ temp/
 backend/data/
 backend/documents/*
 !backend/documents/README.md
+
+# React frontend
+frontend/node_modules/
+frontend/dist/
+
+nul

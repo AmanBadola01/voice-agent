@@ -46,7 +46,7 @@ We use **WebRTC** (SmallWebRTC) for browser audio, not raw WebSocket, for lower 
 | `backend/app/rag/` | Document brain: reader, store, turn hook (Phase 3) |
 | `backend/documents/` | Your RAG files: drop PDF/TXT/DOCX here, then ingest |
 | `backend/previews/` | Persona voice sample WAVs (see below) |
-| `frontend/` | Next.js UI (Phase 5) |
+| `frontend/` | Removed 2026-12-15 — new UI concept coming (see below) |
 
 ## Persona voice previews
 
@@ -59,9 +59,12 @@ scripts\preview_voices.bat
 
 WAV files are written to `backend/previews/` (no API keys needed).
 
-## Frontend (Phase 5)
+## Frontend (Phase 5 — reset 2026-12-15)
 
-Next.js call UI will live in `frontend/`. Until then, use the built-in Pipecat browser client at the URL printed when you run the bot.
+The previous UI was removed and the backend was verified standalone. A new UI
+concept is coming; it must talk to the backend only through `docs/BACKEND_API.md`.
+Until then, use the built-in Pipecat browser client at the URL printed when you
+run the bot.
 
 ## Document brain (RAG)
 

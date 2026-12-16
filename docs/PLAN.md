@@ -51,9 +51,10 @@ Total API cost: **$0** (free Groq + Gemini keys).
 
 **Done when:** After a call, transcript, summary, and stats return real data; resuming an old conversation continues with its context.
 
-## Phase 5 — Web pages
+## Phase 5 — Web pages (reset 2026-12-15)
 
-- Next.js: pre-call, live call, review, analytics dashboard
+- Previous UI (React + Vite, integrated) removed; backend verified standalone.
+- New UI concept coming — build against `docs/BACKEND_API.md` only.
 
 **Done when:** Full click-through; text fallback works if mic is blocked.
 

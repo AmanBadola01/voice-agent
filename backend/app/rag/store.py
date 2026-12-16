@@ -44,6 +44,21 @@ class RagStore:
         )
         return len(chunks)
 
+    def list_sources(self) -> list[dict]:
+        """Return ingested file names with chunk counts."""
+        if self._collection.count() == 0:
+            return []
+        rows = self._collection.get(include=["metadatas"])
+        metas = rows.get("metadatas") or []
+        counts: dict[str, int] = {}
+        for meta in metas:
+            if not meta:
+                continue
+            source = str(meta.get("source") or "").strip()
+            if source:
+                counts[source] = counts.get(source, 0) + 1
+        return [{"file": name, "chunks": counts[name]} for name in sorted(counts)]
+
     def query(self, question: str, top_k: int = 3) -> list[RagHit]:
         # Return the most matching chunks for a question (empty when nothing fits).
         if not question.strip() or top_k <= 0 or self._collection.count() == 0:
@@ -60,17 +75,4 @@ class RagStore:
                 distance=dist,
             )
             for d, m, dist in zip(docs, metas, dists)
-        ]
-
-    def list_sources(self) -> list[dict]:
-        # Ingested file names + chunk counts, alphabetical. Reads only the
-        # stored metadatas, never the chunk texts.
-        got = self._collection.get(include=["metadatas"])
-        counts: dict[str, int] = {}
-        for meta in got.get("metadatas") or []:
-            source = (meta or {}).get("source", "")
-            if source:
-                counts[source] = counts.get(source, 0) + 1
-        return [
-            {"name": name, "chunks": counts[name]} for name in sorted(counts)
         ]

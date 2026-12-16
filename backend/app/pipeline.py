@@ -65,18 +65,12 @@ def _build_tts(persona: Persona) -> KokoroTTSService:
     )
 
 
-def _open_rag_store(settings: Settings) -> RagStore | None:
-    # Open the document store; voice works without it if anything goes wrong.
+def _rag_chroma_dir(settings: Settings) -> str | None:
+    # RAG uses only chunks ingested via Agent attach / POST /api/documents.
     if not settings.rag_enabled:
         logger.info("RAG disabled by settings")
         return None
-    try:
-        store = RagStore(settings.chroma_dir)
-    except Exception as exc:
-        logger.warning("RAG disabled, ChromaDB failed to open: {}", exc)
-        return None
-    logger.info("RAG enabled ({} chunk(s) stored)", store.count)
-    return store
+    return settings.chroma_dir
 
 
 def _opening_greeting_instruction(persona: Persona) -> str:
@@ -93,6 +87,7 @@ async def run_voice_bot(
     *,
     persona: Persona,
     session_id: str | None = None,
+    user_id: str = "local",
 ) -> None:
     # Wire transport, STT, LLM, and TTS into one Pipecat worker and run until disconnect.
     settings = get_settings()
@@ -106,22 +101,26 @@ async def run_voice_bot(
     memory = MemoryStore()
     await asyncio.to_thread(memory.ensure_schema)
     resumed = False
-    if session_id and await asyncio.to_thread(memory.session_exists, session_id):
+    if session_id and await asyncio.to_thread(
+        memory.session_belongs_to_user, session_id, user_id
+    ):
         resumed = True
     else:
-        if session_id:
+        if session_id and await asyncio.to_thread(memory.session_exists, session_id):
+            logger.warning(
+                "memory: session {} belongs to another account, starting fresh",
+                session_id,
+            )
+        elif session_id:
             logger.warning("memory: session {} not found, starting fresh", session_id)
         session_id = uuid.uuid4().hex[:12]
-        await asyncio.to_thread(memory.create_session, session_id, persona.id)
-    if resumed:
-        # A reconnect may carry a new persona: the stored session follows
-        # whoever speaks now, so typed chat stays in the same voice.
-        await asyncio.to_thread(memory.set_persona, session_id, persona.id)
+        await asyncio.to_thread(memory.create_session, session_id, persona.id, user_id)
     logger.info(
-        "memory: session {} {} (persona={})",
+        "memory: session {} {} (persona={}, user={})",
         session_id,
         "resumed" if resumed else "opened",
         persona.id,
+        user_id,
     )
 
     stt = _build_stt(settings)
@@ -130,7 +129,21 @@ async def run_voice_bot(
 
     context = LLMContext()
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(context)
-    rag = RagContextProcessor(_open_rag_store(settings), top_k=settings.rag_top_k)
+    rag_dir = _rag_chroma_dir(settings)
+    if rag_dir:
+        try:
+            n = RagStore(rag_dir).count
+        except Exception as exc:
+            logger.warning("RAG index unreadable ({}); voice continues without it", exc)
+            rag_dir = None
+            n = 0
+        if rag_dir and n == 0:
+            logger.info(
+                "RAG idle — no documents yet; attach PDF/TXT/DOCX in the Agent console"
+            )
+        elif rag_dir:
+            logger.info("RAG ready ({} chunk(s) from user uploads)", n)
+    rag = RagContextProcessor(rag_dir, top_k=settings.rag_top_k)
     # One tap per frame source: aggregators swallow what they handle, so each
     # tap sits just before its frames get consumed.
     tap_chat = TranscriptTap(memory, session_id, name="chat", watch=("chat",))
@@ -169,7 +182,7 @@ async def run_voice_bot(
         if resumed:
             note = await asyncio.to_thread(build_resume_note, memory, session_id)
         else:
-            note = await asyncio.to_thread(build_background_note, memory, session_id)
+            note = await asyncio.to_thread(build_background_note, memory, session_id, user_id)
         if note:
             context.add_message({"role": "developer", "content": note})
             logger.info("memory: history injected ({} chars)", len(note))

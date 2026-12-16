@@ -66,17 +66,23 @@ class MemoryStore:
             ]
             if "stats" not in cols:
                 conn.execute("ALTER TABLE sessions ADD COLUMN stats TEXT")
+            if "user_id" not in cols:
+                conn.execute(
+                    "ALTER TABLE sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT 'local'"
+                )
             conn.commit()
         finally:
             conn.close()
 
-    def create_session(self, session_id: str, persona_id: str) -> None:
+    def create_session(
+        self, session_id: str, persona_id: str, user_id: str = "local"
+    ) -> None:
         conn = self._connect()
         try:
             conn.execute(
-                "INSERT INTO sessions (id, persona_id, started_at) "
-                "VALUES (?, ?, ?)",
-                (session_id, persona_id, _utcnow_iso()),
+                "INSERT INTO sessions (id, persona_id, user_id, started_at) "
+                "VALUES (?, ?, ?, ?)",
+                (session_id, persona_id, user_id, _utcnow_iso()),
             )
             conn.commit()
         finally:
@@ -92,22 +98,34 @@ class MemoryStore:
         finally:
             conn.close()
 
+    def session_belongs_to_user(self, session_id: str, user_id: str) -> bool:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?",
+                (session_id, user_id),
+            ).fetchone()
+            return row is not None
+        finally:
+            conn.close()
+
     def latest_session(
-        self, exclude_id: str | None = None
+        self, exclude_id: str | None = None, user_id: str = "local"
     ) -> tuple[str, str | None] | None:
-        # Most recently started session, optionally skipping the live call.
+        # Most recently started session for this account, optionally skipping the live call.
         conn = self._connect()
         try:
             if exclude_id:
                 row = conn.execute(
-                    "SELECT id, summary FROM sessions WHERE id != ? "
+                    "SELECT id, summary FROM sessions WHERE id != ? AND user_id = ? "
                     "ORDER BY started_at DESC, rowid DESC LIMIT 1",
-                    (exclude_id,),
+                    (exclude_id, user_id),
                 ).fetchone()
             else:
                 row = conn.execute(
-                    "SELECT id, summary FROM sessions "
-                    "ORDER BY started_at DESC, rowid DESC LIMIT 1"
+                    "SELECT id, summary FROM sessions WHERE user_id = ? "
+                    "ORDER BY started_at DESC, rowid DESC LIMIT 1",
+                    (user_id,),
                 ).fetchone()
             return (row[0], row[1]) if row else None
         finally:
@@ -129,17 +147,6 @@ class MemoryStore:
             )
             conn.commit()
             return int(cursor.lastrowid or 0)
-        finally:
-            conn.close()
-
-    def set_persona(self, session_id: str, persona_id: str) -> None:
-        conn = self._connect()
-        try:
-            conn.execute(
-                "UPDATE sessions SET persona_id = ? WHERE id = ?",
-                (persona_id, session_id),
-            )
-            conn.commit()
         finally:
             conn.close()
 
@@ -198,24 +205,30 @@ class MemoryStore:
         finally:
             conn.close()
 
-    def count_sessions(self) -> int:
+    def count_sessions(self, user_id: str | None = None) -> int:
         conn = self._connect()
         try:
-            row = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()
+            if user_id:
+                row = conn.execute(
+                    "SELECT COUNT(*) FROM sessions WHERE user_id = ?", (user_id,)
+                ).fetchone()
+            else:
+                row = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()
             return int(row[0]) if row else 0
         finally:
             conn.close()
 
-    def list_sessions(self, limit: int = 50) -> list[dict]:
+    def list_sessions(self, limit: int = 50, user_id: str = "local") -> list[dict]:
         conn = self._connect()
         try:
             rows = conn.execute(
                 "SELECT s.id, s.persona_id, s.started_at, s.ended_at, "
                 "s.summary IS NOT NULL, COUNT(t.id) FROM sessions s "
                 "LEFT JOIN turns t ON t.session_id = s.id "
+                "WHERE s.user_id = ? "
                 "GROUP BY s.id ORDER BY s.started_at DESC, s.rowid DESC "
                 "LIMIT ?",
-                (limit,),
+                (user_id, limit),
             ).fetchall()
             return [
                 {

@@ -1,9 +1,11 @@
 # Inject retrieved document notes into each live turn (Phase 3 step D).
+# Retrieval runs only when Chroma has chunks from user uploads (Agent attach / POST /api/documents).
 
 from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 
 from loguru import logger
 from pipecat.frames.frames import Frame, LLMContextFrame
@@ -21,10 +23,22 @@ class RagContextProcessor(FrameProcessor):
     notes go into that frame's context (the same object the LLM reads).
     """
 
-    def __init__(self, store: RagStore | None, *, top_k: int = 3) -> None:
+    def __init__(self, chroma_dir: str | Path | None, *, top_k: int = 3) -> None:
         super().__init__()
-        self._store = store
+        self._chroma_dir = str(chroma_dir) if chroma_dir else None
         self._top_k = top_k
+
+    def _store_with_chunks(self) -> RagStore | None:
+        if not self._chroma_dir:
+            return None
+        try:
+            store = RagStore(self._chroma_dir)
+        except Exception as exc:
+            logger.warning("RAG store unavailable: {}", exc)
+            return None
+        if store.count == 0:
+            return None
+        return store
 
     @staticmethod
     def _latest_user_text(context: LLMContext) -> str:
@@ -50,21 +64,22 @@ class RagContextProcessor(FrameProcessor):
             isinstance(frame, LLMContextFrame)
             and direction == FrameDirection.DOWNSTREAM
             and not frame.speculation
-            and self._store is not None
+            and self._chroma_dir
         ):
             await self._inject(frame.context)
         await self.push_frame(frame, direction)
 
     async def _inject(self, context: LLMContext) -> None:
         # Retrieval must never break voice: any failure just skips the notes.
-        if self._store is None:
+        store = self._store_with_chunks()
+        if store is None:
             return
         try:
             question = self._latest_user_text(context)
             if not question.strip():
                 return
             started = time.perf_counter()
-            hits = await asyncio.to_thread(self._store.query, question, self._top_k)
+            hits = await asyncio.to_thread(store.query, question, self._top_k)
             elapsed_ms = (time.perf_counter() - started) * 1000
             if not hits:
                 return

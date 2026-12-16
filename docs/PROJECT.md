@@ -16,7 +16,7 @@ A **browser voice call-center bot** for Assignment 15. You speak in the micropho
 | Browser audio | SmallWebRTC (self-hosted) |
 | API server (Phase 4) | FastAPI + SQLite (sessions, transcripts, summaries) |
 | Document search | ChromaDB + local embeddings (Phase 3) |
-| Web UI (later phases) | Next.js + Pipecat React SDK |
+| Web UI (Phase 5, reset 2026-12-15) | New concept coming; contract: `docs/BACKEND_API.md` |
 
 ## Secrets you need
 
@@ -30,7 +30,7 @@ voice-agent/
   backend/           ← Python bot, API (grows over phases)
   backend/app/rag/   ← document brain: reader, store, turn hook (Phase 3)
   backend/documents/ ← drop PDF/TXT/DOCX here, then ingest (Phase 3)
-  frontend/          ← Next.js app (Phase 5)
+  frontend/          ← removed 2026-12-15; new UI concept coming
 ```
 
 ## Where we work

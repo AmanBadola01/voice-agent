@@ -28,8 +28,10 @@ def build_resume_note(store: MemoryStore, session_id: str) -> str:
     )
 
 
-def build_background_note(store: MemoryStore, exclude_session_id: str) -> str:
-    latest = store.latest_session(exclude_session_id)
+def build_background_note(
+    store: MemoryStore, exclude_session_id: str, user_id: str = "local"
+) -> str:
+    latest = store.latest_session(exclude_session_id, user_id=user_id)
     if latest is None:
         return ""
     session_id, summary = latest
