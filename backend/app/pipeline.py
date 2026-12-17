@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 
 from loguru import logger
@@ -23,6 +24,7 @@ from pipecat.workers.runner import WorkerRunner
 from app.config import Settings, get_settings
 from app.memory.latency import LatencyTracker
 from app.memory.recall import build_background_note, build_resume_note
+from app.memory.rolling import RollingWindow, RollingWindowProcessor
 from app.memory.store import MemoryStore
 from app.memory.summarize import summarize_session
 from app.memory.tap import TranscriptTap
@@ -36,34 +38,52 @@ _background_tasks: set[asyncio.Task] = set()
 
 def _build_stt(settings: Settings) -> GroqSTTService:
     # Turn microphone audio into text using Groq-hosted Whisper.
-    return GroqSTTService(
+    # Phase 3: finalize a turn after 0.4s of trailing silence (default 0.5).
+    # Conservative start: sub-400ms pauses never split a sentence, and live
+    # feel decides whether 0.3 follows.
+    stt = GroqSTTService(
         api_key=settings.groq_api_key,
         settings=GroqSTTService.Settings(
             model=settings.groq_stt_model,
             language=Language.EN,
         ),
+        trailing_silence_secs=0.4,
     )
+    logger.info("STT endpointing: trailing silence 0.4s")
+    return stt
 
 
 def _build_llm(settings: Settings, persona: Persona) -> GoogleLLMService:
     # Generate short spoken replies with Gemini using this persona's system prompt.
+    # Phase 2: hard reply cap (~110 words). Spoken answers are 1-2 sentences,
+    # so this only ever cuts rambling, never a good reply.
     return GoogleLLMService(
         api_key=settings.gemini_api_key,
         settings=GoogleLLMService.Settings(
             model=settings.gemini_model,
             system_instruction=persona.system_prompt,
+            max_tokens=150,
         ),
     )
 
 
 def _build_tts(persona: Persona) -> KokoroTTSService:
     # Speak assistant text locally with this persona's Kokoro voice.
-    return KokoroTTSService(
+    # Phase 3: construction loads the model (~1.6s); it runs while the
+    # browser connects, and this log line proves it stays there.
+    started = time.perf_counter()
+    service = KokoroTTSService(
         settings=KokoroTTSService.Settings(
             voice=persona.kokoro_voice,
             language=Language.EN,
         ),
     )
+    logger.info(
+        "TTS engine built for voice {} in {:.0f}ms",
+        persona.kokoro_voice,
+        (time.perf_counter() - started) * 1000,
+    )
+    return service
 
 
 def _rag_chroma_dir(settings: Settings) -> str | None:
@@ -145,6 +165,12 @@ async def run_voice_bot(
         elif rag_dir:
             logger.info("RAG ready ({} chunk(s) from user uploads)", n)
     rag = RagContextProcessor(rag_dir, top_k=settings.rag_top_k)
+    # Phase 2: rolling window folds old turns into one background note.
+    window = RollingWindow(
+        groq_api_key=settings.groq_api_key,
+        groq_model=settings.groq_llm_model,
+    )
+    ctx_window = RollingWindowProcessor(window)
     # One tap per frame source: aggregators swallow what they handle, so each
     # tap sits just before its frames get consumed. All taps share one
     # stopwatch (Phase 0 latency); the tts tap sits where TTS audio exists.
@@ -162,6 +188,7 @@ async def run_voice_bot(
             tap_voice,
             user_aggregator,
             rag,
+            ctx_window,
             llm,
             tap_reply,
             tts,

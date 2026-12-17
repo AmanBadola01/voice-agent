@@ -24,6 +24,28 @@ def _install_webrtc_fix() -> None:
     install_pipecat_webrtc_offer_fix()
 
 
+def _ensure_voice_files() -> None:
+    # Phase 3: voice model files download on first use (~20s). Do that at
+    # boot on fresh machines so no caller ever waits for it. No-op when the
+    # files are already cached, and never fatal: worst case the first call
+    # downloads them exactly like before.
+    try:
+        from pipecat.services.kokoro.tts import KOKORO_CACHE_DIR, _ensure_model_files
+
+        model_file = KOKORO_CACHE_DIR / "kokoro-v1.0.onnx"
+        voices_file = KOKORO_CACHE_DIR / "voices-v1.0.bin"
+        if model_file.is_file() and voices_file.is_file():
+            logger.info("Voice files cached, TTS ready")
+            return
+        logger.info("Downloading voice files at boot (one-time setup)")
+        _ensure_model_files(model_file, voices_file)
+        logger.info("Voice files ready")
+    except Exception as exc:
+        logger.warning(
+            "Voice file check skipped ({}); first call may download them", exc
+        )
+
+
 async def bot(runner_args: RunnerArguments) -> None:
     _ensure_env()
     raw_body = getattr(runner_args, "body", None)
@@ -52,6 +74,7 @@ async def bot(runner_args: RunnerArguments) -> None:
 if __name__ == "__main__":
     logger.info("Launching voice-agent backend (persona selection)")
     _install_webrtc_fix()
+    _ensure_voice_files()
     from pipecat.runner.run import main
 
     main()

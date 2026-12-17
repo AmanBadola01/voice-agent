@@ -79,6 +79,8 @@ class RagContextProcessor(FrameProcessor):
         # Phase 1: one store per call, opened here instead of per turn.
         self._store: RagStore | None = None
         self._retry_at = 0.0
+        # Phase 2: the current turn's RAG note, if any (old ones are replaced).
+        self._note_objs: list = []
         if self._chroma_dir:
             self._store = self._try_open()
 
@@ -115,6 +117,20 @@ class RagContextProcessor(FrameProcessor):
             self._store = None
             self._retry_at = time.monotonic() + 60
             return None
+
+    def _clear_notes(self, context: LLMContext) -> None:
+        # Phase 2: only the current turn's note may survive; drop the old one.
+        if not self._note_objs:
+            return
+        doomed = {id(obj) for obj in self._note_objs}
+        messages = context.get_messages()
+        messages[:] = [m for m in messages if id(m) not in doomed]
+        self._note_objs = []
+
+    def _replace_note(self, context: LLMContext, note: dict) -> None:
+        self._clear_notes(context)
+        context.add_message(note)
+        self._note_objs.append(note)
 
     @staticmethod
     def _latest_user_text(context: LLMContext) -> str:
@@ -217,6 +233,7 @@ class RagContextProcessor(FrameProcessor):
                 return
             # Phase 1: greetings skip before touching the database at all.
             if _is_greeting(question):
+                self._clear_notes(context)
                 logger.debug("RAG skipped: greeting")
                 return
             store = self._store_ready()
@@ -231,11 +248,12 @@ class RagContextProcessor(FrameProcessor):
                 )
                 if hits:
                     elapsed_ms = (time.perf_counter() - started) * 1000
-                    context.add_message(
+                    self._replace_note(
+                        context,
                         {
                             "role": "developer",
                             "content": self._build_digest_note(hits, matched),
-                        }
+                        },
                     )
                     logger.info(
                         "RAG digest for {} ({} excerpt(s), {} chars) in {:.0f}ms",
@@ -251,11 +269,12 @@ class RagContextProcessor(FrameProcessor):
                 )
                 if hits:
                     elapsed_ms = (time.perf_counter() - started) * 1000
-                    context.add_message(
+                    self._replace_note(
+                        context,
                         {
                             "role": "developer",
                             "content": self._build_digest_note(hits, None),
-                        }
+                        },
                     )
                     logger.info(
                         "RAG summary digest ({} excerpt(s), {} chars) in {:.0f}ms",
@@ -265,23 +284,28 @@ class RagContextProcessor(FrameProcessor):
                     )
                     return
             if _DOCS_RE.search(question):
-                context.add_message(
+                self._replace_note(
+                    context,
                     {
                         "role": "developer",
                         "content": self._build_docs_note(store.list_sources()),
-                    }
+                    },
                 )
                 logger.info("RAG: attached-docs list ({} file(s))", len(sources))
                 return
             # Phase 1: short fragments skip; only real questions pay for search.
             if _is_too_short(question):
+                self._clear_notes(context)
                 logger.debug("RAG skipped: short message")
                 return
             hits = await asyncio.to_thread(store.query, question, self._top_k)
             elapsed_ms = (time.perf_counter() - started) * 1000
             if not hits:
                 return
-            context.add_message({"role": "developer", "content": self._build_note(hits)})
+            self._replace_note(
+                context,
+                {"role": "developer", "content": self._build_note(hits)},
+            )
             logger.info("RAG: {} chunk(s) in {:.0f}ms", len(hits), elapsed_ms)
         except Exception as exc:
             logger.warning("RAG retrieval failed, continuing without notes: {}", exc)
