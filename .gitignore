@@ -50,3 +50,6 @@ frontend/node_modules/
 frontend/dist/
 
 nul
+
+# Local tests (never commit)
+backend/tests/
