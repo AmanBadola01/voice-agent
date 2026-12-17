@@ -21,6 +21,7 @@ from pipecat.transports.base_transport import BaseTransport
 from pipecat.workers.runner import WorkerRunner
 
 from app.config import Settings, get_settings
+from app.memory.latency import LatencyTracker
 from app.memory.recall import build_background_note, build_resume_note
 from app.memory.store import MemoryStore
 from app.memory.summarize import summarize_session
@@ -145,10 +146,13 @@ async def run_voice_bot(
             logger.info("RAG ready ({} chunk(s) from user uploads)", n)
     rag = RagContextProcessor(rag_dir, top_k=settings.rag_top_k)
     # One tap per frame source: aggregators swallow what they handle, so each
-    # tap sits just before its frames get consumed.
-    tap_chat = TranscriptTap(memory, session_id, name="chat", watch=("chat",))
-    tap_voice = TranscriptTap(memory, session_id, name="voice", watch=("voice",))
-    tap_reply = TranscriptTap(memory, session_id, name="reply", watch=("reply",))
+    # tap sits just before its frames get consumed. All taps share one
+    # stopwatch (Phase 0 latency); the tts tap sits where TTS audio exists.
+    latency = LatencyTracker()
+    tap_chat = TranscriptTap(memory, session_id, name="chat", watch=("chat",), tracker=latency)
+    tap_voice = TranscriptTap(memory, session_id, name="voice", watch=("voice",), tracker=latency)
+    tap_reply = TranscriptTap(memory, session_id, name="reply", watch=("reply",), tracker=latency)
+    tap_tts = TranscriptTap(memory, session_id, name="tts", watch=("tts",), tracker=latency)
 
     pipeline = Pipeline(
         [
@@ -161,6 +165,7 @@ async def run_voice_bot(
             llm,
             tap_reply,
             tts,
+            tap_tts,
             transport.output(),
             assistant_aggregator,
         ]

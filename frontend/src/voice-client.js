@@ -31,10 +31,32 @@ export class VoiceClient {
     this._replyId = null;
     this._segmentId = null;
     this._botAudio = null;
+    // Phase 0 stopwatch: baseline mark when you finish talking / send text.
+    this._userFinalAt = 0;
+    this._botFirstAt = 0;
+    if (typeof window !== "undefined" && !window.__latency) window.__latency = [];
   }
 
   _emit(name, payload) {
     this.handlers[name]?.(payload);
+  }
+
+  _markLatency(event) {
+    // Phase 0: stopwatch only, no behavior change. The greeting has no
+    // user mark, so its deltas stay null instead of measuring from zero.
+    try {
+      const now = Math.round(performance.now());
+      const base = this._userFinalAt || 0;
+      const entry = { event, at: now, sinceUserMs: base ? now - base : null };
+      if (typeof window !== "undefined" && window.__latency) {
+        window.__latency.push(entry);
+        if (window.__latency.length > 200) window.__latency.shift();
+      }
+      if (entry.sinceUserMs === null) console.info(`[latency] ${event} (no user mark yet)`);
+      else console.info(`[latency] ${event} +${entry.sinceUserMs}ms after you finished`);
+    } catch {
+      /* never break voice for metrics */
+    }
   }
 
   _beginReply() {
@@ -59,9 +81,14 @@ export class VoiceClient {
       }
       this._segmentId = seg;
     }
+    const isFirst = !this._replyText;
     this._beginReply();
     this._replyText = mergeBotText(this._replyText, chunk);
     this._emitBotText(false);
+    if (isFirst && !this._botFirstAt) {
+      this._botFirstAt = Math.round(performance.now());
+      this._markLatency("first answer words arrived");
+    }
   }
 
   _ensureBotAudioEl() {
@@ -124,6 +151,8 @@ export class VoiceClient {
         onUserInput: (data) => {
           if (data?.input_type !== "transcription" || !data?.text) return;
           if (data.final) {
+            this._userFinalAt = Math.round(performance.now());
+            this._botFirstAt = 0;
             this._emit("interim", "");
             this._emit("user-final", data.text);
           } else {
@@ -134,6 +163,7 @@ export class VoiceClient {
         onBotOutput: (data) => this._handleBotOutput(data),
         onBotStartedSpeaking: () => {
           this._beginReply();
+          this._markLatency("voice started playing");
           this._emit("speaking", { id: this._replyId, on: true });
           this._botAudio?.play().catch(() => {});
         },
@@ -143,6 +173,7 @@ export class VoiceClient {
           this._replyId = null;
           this._replyText = "";
           this._segmentId = null;
+          this._botFirstAt = 0;
         },
       },
     });
@@ -172,6 +203,8 @@ export class VoiceClient {
     this._replyId = null;
     this._replyText = "";
     this._segmentId = null;
+    this._userFinalAt = 0;
+    this._botFirstAt = 0;
   }
 
   async setMicEnabled(on) {
@@ -183,6 +216,8 @@ export class VoiceClient {
     if (!this.pc) throw new Error("not connected");
     this._ensureBotAudioEl();
     this._botAudio?.play().catch(() => {});
+    this._userFinalAt = Math.round(performance.now());
+    this._botFirstAt = 0;
     await this.pc.sendText(text, {
       run_immediately: true,
       audio_response: true,
