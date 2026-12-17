@@ -53,3 +53,7 @@ nul
 
 # Local tests (never commit)
 backend/tests/
+
+# Local binaries (never commit)
+ngrok.exe
+.ngrok.exe.old
