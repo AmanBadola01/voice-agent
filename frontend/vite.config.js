@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    allowedHosts: true,
     proxy: {
       // Pipecat WebRTC signaling (must be before the broad /api rule)
       '/api/offer': {

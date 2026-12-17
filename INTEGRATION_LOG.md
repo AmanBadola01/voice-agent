@@ -165,3 +165,31 @@ Removed backend/documents/test-policy.txt and phase2-test.txt; reset Chroma coll
 **Fix:**  hooks  and wraps POST  to parse JSON via .  calls  before .
 
 **Verify:** restart , hard-refresh UI, pick Sales Assistant, say hi — bot log should show . Run .
+
+## 2026-12-16 - Resume past session opened a new chat (fixed)
+
+Symptom: Past sessions -> open a session -> "Resume this conversation"
+landed on the Agent console with an empty transcript and a NEW session id;
+the old conversation was not continued (same for the card Resume button).
+
+Root cause (frontend-only; the backend resume path was already correct):
+- App.jsx selectPersona() always ran setResumeId(null).
+- Agent.jsx, while loading the resumed session, called
+  onSelectPersona(row.persona_id) to sync the voice, which cleared
+  resumeId/contextId mid-load. The load effect re-ran with contextId=null,
+  wiped the resume state, and AgentConsole.beginFresh() minted a new id.
+- The load effect also depended on the unstable onSelectPersona function
+  identity, so it could refetch on every parent re-render.
+
+Fix (frontend/src/App.jsx, frontend/src/Agent.jsx):
+- App.jsx keeps selectPersona() for manual voice switches (fresh chat) and
+  adds syncPersona(), which updates the voice + ?persona= URL without
+  clearing resumeId. Both plus resumeSession are now useCallback-stable.
+- Agent.jsx calls onSyncPersona (only when the voice actually differs) via
+  latest-refs, and its load effect depends only on [contextId].
+- A manual voice switch still starts a fresh chat, as before.
+
+Verification: production build passes (vite build); resume flow traced end
+to end (Sessions -> resumeId -> AgentSection loads turns ->
+setResume(sessionId) before voice connect -> same id sent in the offer
+body -> backend resumes the SQLite session and injects the resume note).

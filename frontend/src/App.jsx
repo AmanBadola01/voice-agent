@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Equalizer from './Equalizer.jsx';
 import { initHero } from './hero.js';
 import SessionsSection from './Sessions.jsx';
@@ -293,7 +293,8 @@ export default function App({ onSignOut }) {
   });
   const [resumeId, setResumeId] = useState(null);
 
-  const selectPersona = (id) => {
+  // Manual voice switch: always starts a fresh chat.
+  const selectPersona = useCallback((id) => {
     const key = resolvePersonaId(id);
     setPersonaId(key);
     setResumeId(null);
@@ -305,12 +306,26 @@ export default function App({ onSignOut }) {
       /* shareable link is best-effort */
     }
     setActive('agent');
-  };
+  }, []);
 
-  const resumeSession = (id) => {
+  // Resume-driven persona sync: must NOT clear resumeId, or the Agent
+  // section wipes the loaded transcript and opens a fresh chat instead.
+  const syncPersona = useCallback((id) => {
+    const key = resolvePersonaId(id);
+    setPersonaId((prev) => (prev === key ? prev : key));
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('persona', key);
+      window.history.replaceState(null, '', url);
+    } catch {
+      /* shareable link is best-effort */
+    }
+  }, []);
+
+  const resumeSession = useCallback((id) => {
     setResumeId(id);
     setActive('agent');
-  };
+  }, []);
 
   const showEq = active === 'home';
 
@@ -342,7 +357,7 @@ export default function App({ onSignOut }) {
         <Nav active={active} onSelect={setActive} onSignOut={onSignOut} />
         {showEq && <Equalizer />}
         <main className="hero">
-          {isHome ? <HeroCopy onTryAgent={() => { setResumeId(null); setActive('agent'); }} /> : active === 'sessions' ? <SessionsSection onResume={resumeSession} /> : active === 'agent' ? <AgentSection persona={getPersona(personaId)} onSelectPersona={selectPersona} contextId={resumeId} onClearContext={() => setResumeId(null)} onBrowseSessions={() => setActive('sessions')} /> : active === 'about' ? <AboutPanel /> : <PersonasSection onTry={selectPersona} />}
+          {isHome ? <HeroCopy onTryAgent={() => { setResumeId(null); setActive('agent'); }} /> : active === 'sessions' ? <SessionsSection onResume={resumeSession} /> : active === 'agent' ? <AgentSection persona={getPersona(personaId)} onSelectPersona={selectPersona} onSyncPersona={syncPersona} contextId={resumeId} onClearContext={() => setResumeId(null)} onBrowseSessions={() => setActive('sessions')} /> : active === 'about' ? <AboutPanel /> : <PersonasSection onTry={selectPersona} />}
           <section className="stage" id="stage" aria-label="Voice assistant visual">
             {isHome && <Silhouette />}
             {isHome && <VoiceCard />}

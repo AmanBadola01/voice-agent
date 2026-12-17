@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { mapApiTurns } from './api-client.js';
 import { getSessionById } from './sessionsData.js';
 import AgentConsole from './AgentConsole.jsx';
@@ -9,10 +9,17 @@ export default function AgentSection({
   onBrowseSessions,
   persona,
   onSelectPersona,
+  onSyncPersona,
 }) {
   const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(Boolean(contextId));
   const [missing, setMissing] = useState(false);
+  // Latest-callback refs: the load effect must run only when contextId
+  // changes, not when parent callbacks re-render.
+  const syncRef = useRef(onSyncPersona);
+  syncRef.current = onSyncPersona;
+  const personaIdRef = useRef(persona?.id);
+  personaIdRef.current = persona?.id;
 
   useEffect(() => {
     if (!contextId) {
@@ -32,11 +39,15 @@ export default function AgentSection({
           setResume(null);
           return;
         }
-        if (row.persona_id) onSelectPersona(row.persona_id);
         setResume({
           sessionId: row.id,
           turns: mapApiTurns(row.turns),
         });
+        // Sync the voice without clearing the resume context. Never call
+        // onSelectPersona here: it resets resumeId and opens a fresh chat.
+        if (row.persona_id && row.persona_id !== personaIdRef.current) {
+          syncRef.current?.(row.persona_id);
+        }
       })
       .catch(() => {
         if (!cancelled) setMissing(true);
@@ -47,7 +58,8 @@ export default function AgentSection({
     return () => {
       cancelled = true;
     };
-  }, [contextId, onSelectPersona]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contextId]);
 
   if (loading) {
     return (
