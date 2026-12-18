@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import sys
+
 from loguru import logger
 
 from pipecat.runner.types import RunnerArguments
@@ -18,6 +21,18 @@ def _ensure_env() -> None:
     from app.config import get_settings
 
     get_settings()
+
+
+def _set_log_level() -> None:
+    # Phase 5: Pipecat's runner forces DEBUG (TRACE with -v) with no INFO
+    # option, so re-apply our own level here. bot() runs per call, after the
+    # runner configures logging, which is exactly when the override sticks.
+    # LOG_LEVEL=DEBUG restores full dev noise.
+    level = os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO"
+    if level not in ("TRACE", "DEBUG", "INFO", "WARNING", "ERROR"):
+        level = "INFO"
+    logger.remove()
+    logger.add(sys.stderr, level=level)
 
 
 def _install_webrtc_fix() -> None:
@@ -47,6 +62,7 @@ def _ensure_voice_files() -> None:
 
 
 async def bot(runner_args: RunnerArguments) -> None:
+    _set_log_level()
     _ensure_env()
     raw_body = getattr(runner_args, "body", None)
     body = merge_runner_body(raw_body)

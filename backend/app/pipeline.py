@@ -25,6 +25,7 @@ from app.config import Settings, get_settings
 from app.memory.latency import LatencyTracker
 from app.memory.recall import build_background_note, build_resume_note
 from app.memory.rolling import RollingWindow, RollingWindowProcessor
+from app.memory.saver import TurnSaver
 from app.memory.store import MemoryStore
 from app.memory.summarize import summarize_session
 from app.memory.tap import TranscriptTap
@@ -174,11 +175,14 @@ async def run_voice_bot(
     # One tap per frame source: aggregators swallow what they handle, so each
     # tap sits just before its frames get consumed. All taps share one
     # stopwatch (Phase 0 latency); the tts tap sits where TTS audio exists.
+    # Phase 4: all taps share one background saver, so frames never wait on disk.
     latency = LatencyTracker()
-    tap_chat = TranscriptTap(memory, session_id, name="chat", watch=("chat",), tracker=latency)
-    tap_voice = TranscriptTap(memory, session_id, name="voice", watch=("voice",), tracker=latency)
-    tap_reply = TranscriptTap(memory, session_id, name="reply", watch=("reply",), tracker=latency)
-    tap_tts = TranscriptTap(memory, session_id, name="tts", watch=("tts",), tracker=latency)
+    saver = TurnSaver(memory)
+    saver.start()
+    tap_chat = TranscriptTap(memory, session_id, name="chat", watch=("chat",), tracker=latency, saver=saver)
+    tap_voice = TranscriptTap(memory, session_id, name="voice", watch=("voice",), tracker=latency, saver=saver)
+    tap_reply = TranscriptTap(memory, session_id, name="reply", watch=("reply",), tracker=latency, saver=saver)
+    tap_tts = TranscriptTap(memory, session_id, name="tts", watch=("tts",), tracker=latency, saver=saver)
 
     pipeline = Pipeline(
         [
@@ -228,15 +232,18 @@ async def run_voice_bot(
 
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport_obj, client):  # noqa: ARG001
-        # Save any unfinished reply, close the session, summarize in the
+        # Flush queued turns, close the session, summarize in the
         # background, then stop the pipeline.
         logger.info("Client disconnected")
         try:
             await tap_reply.flush()
+            await saver.drain()
             await asyncio.to_thread(memory.finish_session, session_id)
             logger.info("memory: session {} closed", session_id)
         except Exception as exc:
             logger.warning("memory: session close failed ({})", exc)
+        finally:
+            await saver.stop()
         task = asyncio.create_task(
             summarize_session(
                 memory,

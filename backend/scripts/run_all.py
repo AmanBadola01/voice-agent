@@ -29,7 +29,10 @@ API_CMD = [
     "127.0.0.1",
     "--port",
     "8000",
+    "--log-level",
+    "info",
 ]
+# Log level: the runner forces DEBUG on the bot; bot() re-applies LOG_LEVEL itself.
 BOT_CMD = [
     sys.executable,
     "-u",

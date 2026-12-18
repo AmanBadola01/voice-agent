@@ -35,8 +35,11 @@ export function listSessions(limit = 50) {
   return request(`/api/sessions?limit=${encodeURIComponent(limit)}`);
 }
 
-export function getSession(id) {
-  return request(`/api/sessions/${encodeURIComponent(id)}`);
+export function getSession(id, after = null) {
+  // Phase 5: `after` fetches only turns newer than that id (poll deltas).
+  const suffix =
+    after === null || after === undefined ? "" : `?after=${encodeURIComponent(after)}`;
+  return request(`/api/sessions/${encodeURIComponent(id)}${suffix}`);
 }
 
 export async function getSummary(id) {

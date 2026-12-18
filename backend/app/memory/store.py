@@ -226,14 +226,24 @@ class MemoryStore:
         finally:
             conn.close()
 
-    def get_turns(self, session_id: str) -> list[Turn]:
+    def get_turns(
+        self, session_id: str, after_id: int | None = None
+    ) -> list[Turn]:
+        # Phase 5: after_id returns only turns with id > after_id (poll deltas).
         conn = self._connect()
         try:
-            rows = conn.execute(
-                "SELECT id, speaker, text, started_at, latency_ms FROM turns "
-                "WHERE session_id = ? ORDER BY id",
-                (session_id,),
-            ).fetchall()
+            if after_id is None:
+                rows = conn.execute(
+                    "SELECT id, speaker, text, started_at, latency_ms FROM turns "
+                    "WHERE session_id = ? ORDER BY id",
+                    (session_id,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, speaker, text, started_at, latency_ms FROM turns "
+                    "WHERE session_id = ? AND id > ? ORDER BY id",
+                    (session_id, after_id),
+                ).fetchall()
             return [Turn(*row) for row in rows]
         finally:
             conn.close()
@@ -287,7 +297,9 @@ class MemoryStore:
         finally:
             conn.close()
 
-    def get_session(self, session_id: str) -> dict | None:
+    def get_session(
+        self, session_id: str, after_turn_id: int | None = None
+    ) -> dict | None:
         conn = self._connect()
         try:
             row = conn.execute(
@@ -304,7 +316,7 @@ class MemoryStore:
                     "text": t.text,
                     "started_at": t.started_at,
                 }
-                for t in self.get_turns(session_id)
+                for t in self.get_turns(session_id, after_id=after_turn_id)
             ]
             return {
                 "id": row[0],

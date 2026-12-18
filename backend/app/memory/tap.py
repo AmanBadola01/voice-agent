@@ -8,6 +8,9 @@
 # Every frame passes through untouched. A failed write only logs a warning.
 # Phase 0 latency: taps also tap a shared LatencyTracker (in-memory only);
 # gaps are saved with the assistant turn and never block voice.
+# Phase 4: taps enqueue turns into a shared TurnSaver instead of awaiting
+# SQLite, so frames never wait on disk. Callers without a saver (older
+# tests) still save directly, exactly as before.
 
 from __future__ import annotations
 
@@ -27,7 +30,10 @@ from pipecat.processors.aggregators.llm_context import standard_message_text
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
 from app.memory.latency import LatencyTracker
+from app.memory.saver import TurnSaver
 from app.memory.store import MemoryStore
+
+_Gaps = tuple[int | None, int | None, int | None, int | None]
 
 
 class TranscriptTap(FrameProcessor):
@@ -39,6 +45,7 @@ class TranscriptTap(FrameProcessor):
         name: str,
         watch: tuple[str, ...] = ("chat", "voice", "reply"),
         tracker: LatencyTracker | None = None,
+        saver: TurnSaver | None = None,
     ) -> None:
         super().__init__()
         self._store = store
@@ -46,11 +53,19 @@ class TranscriptTap(FrameProcessor):
         self._name = name
         self._watch = frozenset(watch)
         self._tracker = tracker
+        self._saver = saver
         self._assistant_parts: list[str] = []
 
-    async def _save(self, speaker: str, text: str) -> int | None:
+    async def _save(
+        self, speaker: str, text: str, gaps: _Gaps | None = None
+    ) -> int | None:
         text = text.strip()
         if not text:
+            return None
+        if self._saver is not None:
+            # Hot path: enqueue and return at once; the worker writes later,
+            # carrying the latency gaps with the turn so no id is needed back.
+            self._saver.save_turn(self._session_id, speaker, text, gaps, self._name)
             return None
         try:
             turn_id = await asyncio.to_thread(
@@ -62,38 +77,39 @@ class TranscriptTap(FrameProcessor):
         logger.info(
             "memory({}): {} turn saved ({} chars)", self._name, speaker, len(text)
         )
-        return int(turn_id)
+        turn_id = int(turn_id)
+        if gaps is not None:
+            try:
+                await asyncio.to_thread(
+                    self._store.save_turn_latency, turn_id, *gaps
+                )
+            except Exception as exc:
+                logger.warning(
+                    "latency: turn {} gaps not saved ({})", turn_id, exc
+                )
+                return turn_id
+            logger.info(
+                "latency: turn {} stt->llm={}ms llm_span={}ms llm->tts={}ms total={}ms",
+                turn_id,
+                *gaps,
+            )
+        return turn_id
 
     async def _flush_assistant(self, turn: dict | None = None) -> None:
         if not self._assistant_parts:
             return
         text = "".join(self._assistant_parts)
         self._assistant_parts = []
-        turn_id = await self._save("assistant", text)
-        if turn_id is None or turn is None:
-            return
-        if turn.get("stt_to_llm_ms") is None:
-            return  # greeting-style reply with no user mark: nothing to measure
-        try:
-            await asyncio.to_thread(
-                self._store.save_turn_latency,
-                turn_id,
+        gaps: _Gaps | None = None
+        if turn is not None and turn.get("stt_to_llm_ms") is not None:
+            gaps = (
                 turn.get("stt_to_llm_ms"),
                 turn.get("llm_span_ms"),
                 turn.get("llm_to_tts_ms"),
                 turn.get("total_ms"),
             )
-        except Exception as exc:
-            logger.warning("latency: turn {} gaps not saved ({})", turn_id, exc)
-            return
-        logger.info(
-            "latency: turn {} stt->llm={}ms llm_span={}ms llm->tts={}ms total={}ms",
-            turn_id,
-            turn.get("stt_to_llm_ms"),
-            turn.get("llm_span_ms"),
-            turn.get("llm_to_tts_ms"),
-            turn.get("total_ms"),
-        )
+        # Greeting-style replies (no user mark) save the turn with no gaps.
+        await self._save("assistant", text, gaps)
 
     async def flush(self) -> None:
         # Save any unfinished assistant reply (call before closing a session).

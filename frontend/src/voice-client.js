@@ -21,6 +21,23 @@ function mergeBotText(current, chunk) {
 }
 
 /**
+ * Append one spoken sentence to the displayed reply.
+ */
+function appendSentence(current, sentence) {
+  const next = String(sentence || "").trim();
+  if (!next) return current;
+  const prev = String(current || "");
+  if (!prev) return next;
+  if (prev === next || prev.endsWith(next)) return prev;
+  const gap = /[\s.!?]$/.test(prev) || /^[,.!?]/.test(next) ? "" : " ";
+  return prev + gap + next;
+}
+
+// How long the screen waits for voice events before falling back to
+// instant text (covers bots whose backend never sends them).
+const SYNC_FALLBACK_MS = 2500;
+
+/**
  * Thin Pipecat WebRTC wrapper.
  */
 export class VoiceClient {
@@ -30,6 +47,9 @@ export class VoiceClient {
     this._replyText = "";
     this._replyId = null;
     this._segmentId = null;
+    this._llmText = "";
+    this._fallbackActive = false;
+    this._syncTimer = null;
     this._botAudio = null;
     // Phase 0 stopwatch: baseline mark when you finish talking / send text.
     this._userFinalAt = 0;
@@ -70,25 +90,80 @@ export class VoiceClient {
   }
 
   _handleBotOutput(data) {
+    // Buffer-only: the screen follows the voice (see _handleBotTtsText).
+    // This buffer is the fallback if voice events ever go missing.
     const chunk = data?.text || "";
     if (!chunk) return;
     const seg = data?.segment_id;
     if (seg !== undefined && seg !== this._segmentId) {
-      if (this._replyText && this._segmentId !== null) {
-        this._emitBotText(true);
-        this._replyId = null;
-        this._replyText = "";
+      if (this._segmentId !== null && (this._replyText || this._llmText)) {
+        this._finalizeReply();
       }
       this._segmentId = seg;
+      this._llmText = "";
     }
+    const isFirst = !this._llmText && !this._replyText;
+    this._llmText = mergeBotText(this._llmText, chunk);
+    if (isFirst) this._armSyncFallback();
+    if (this._fallbackActive) {
+      this._beginReply();
+      this._replyText = this._llmText;
+      this._emitBotText(false);
+    }
+  }
+
+  _handleBotTtsText(data) {
+    // Primary display path: one sentence appears as its audio starts.
+    if (this._fallbackActive) return;
+    const sentence = String(data?.text || "").trim();
+    if (!sentence) return;
+    this._clearSyncFallback();
     const isFirst = !this._replyText;
     this._beginReply();
-    this._replyText = mergeBotText(this._replyText, chunk);
+    this._replyText = appendSentence(this._replyText, sentence);
     this._emitBotText(false);
+    console.info(`[sync] sentence shown (${this._replyText.length} chars)`);
     if (isFirst && !this._botFirstAt) {
       this._botFirstAt = Math.round(performance.now());
       this._markLatency("first answer words arrived");
     }
+  }
+
+  _armSyncFallback() {
+    this._clearSyncFallback();
+    this._syncTimer = setTimeout(() => {
+      this._syncTimer = null;
+      if (this._replyText || !this._llmText) return;
+      this._fallbackActive = true;
+      this._beginReply();
+      this._replyText = this._llmText;
+      this._emitBotText(false);
+      console.info("[sync] voice events missing, showing instant text");
+    }, SYNC_FALLBACK_MS);
+  }
+
+  _clearSyncFallback() {
+    if (this._syncTimer) {
+      clearTimeout(this._syncTimer);
+      this._syncTimer = null;
+    }
+  }
+
+  _finalizeReply() {
+    // End the current reply: flush any words the voice never narrated,
+    // so the transcript stays complete.
+    this._clearSyncFallback();
+    this._fallbackActive = false;
+    if (!this._replyText && this._llmText) {
+      this._beginReply();
+      this._replyText = this._llmText;
+    } else if (this._replyText && this._llmText.startsWith(this._replyText)) {
+      this._replyText = this._llmText;
+    }
+    if (this._replyText) this._emitBotText(true);
+    this._replyId = null;
+    this._replyText = "";
+    this._llmText = "";
   }
 
   _ensureBotAudioEl() {
@@ -159,8 +234,10 @@ export class VoiceClient {
             this._emit("interim", data.text);
           }
         },
-        // Single source for bot transcript (do not also handle onBotLlmText / onBotTtsText).
+        // Transcript follows the voice: onBotTtsText shows each sentence as
+        // it is spoken; onBotOutput only buffers the LLM stream as a fallback.
         onBotOutput: (data) => this._handleBotOutput(data),
+        onBotTtsText: (data) => this._handleBotTtsText(data),
         onBotStartedSpeaking: () => {
           this._beginReply();
           this._markLatency("voice started playing");
@@ -168,10 +245,9 @@ export class VoiceClient {
           this._botAudio?.play().catch(() => {});
         },
         onBotStoppedSpeaking: () => {
-          if (this._replyText) this._emitBotText(true);
-          this._emit("speaking", { id: this._replyId, on: false });
-          this._replyId = null;
-          this._replyText = "";
+          const id = this._replyId;
+          this._finalizeReply();
+          this._emit("speaking", { id, on: false });
           this._segmentId = null;
           this._botFirstAt = 0;
         },
@@ -199,9 +275,12 @@ export class VoiceClient {
       }
       this.pc = null;
     }
+    this._clearSyncFallback();
     this._clearBotAudio();
     this._replyId = null;
     this._replyText = "";
+    this._llmText = "";
+    this._fallbackActive = false;
     this._segmentId = null;
     this._userFinalAt = 0;
     this._botFirstAt = 0;
