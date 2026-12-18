@@ -21,6 +21,17 @@ function newSessionId() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
 }
 
+function maxApiTurnId(turns) {
+  // Highest numeric (server-side) turn id; local ids are strings, never touch this.
+  let best = null;
+  for (const t of turns || []) {
+    if (typeof t.id === "number" && Number.isInteger(t.id)) {
+      if (best === null || t.id > best) best = t.id;
+    }
+  }
+  return best;
+}
+
 export class AgentAPI {
   constructor() {
     this.events = {};
@@ -35,6 +46,7 @@ export class AgentAPI {
     this._connectGen = 0;
     this._pollTimer = null;
     this._knownTurnIds = new Set();
+    this._lastApiTurnId = null;
     this.voice = new VoiceClient({
       connected: () => this._startPoll(),
       disconnected: () => this._stopPoll(),
@@ -70,6 +82,7 @@ export class AgentAPI {
     this.sessionId = null;
     this.seedTranscript = [];
     this._knownTurnIds = new Set();
+    this._lastApiTurnId = null;
   }
 
   /** Resume: set session id + seed turns before connect(). */
@@ -77,6 +90,7 @@ export class AgentAPI {
     if (sessionId) this.sessionId = sessionId;
     this.seedTranscript = turns.map((t) => ({ ...t }));
     this._knownTurnIds = new Set(this.seedTranscript.map((t) => t.id).filter(Boolean));
+    this._lastApiTurnId = maxApiTurnId(this.seedTranscript);
   }
 
   connect(personaId) {
@@ -262,9 +276,17 @@ export class AgentAPI {
     this._stopPoll();
     if (!this.sessionId) return;
     const tick = async () => {
+      // Phase 5: no polling for a hidden tab; live events resume on return.
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
-        const session = await getSession(this.sessionId);
+        // First tick fetches the full session; later ticks fetch only new turns.
+        const session = await getSession(this.sessionId, this._lastApiTurnId);
         for (const t of session.turns || []) {
+          if (typeof t.id === "number" && Number.isInteger(t.id)) {
+            if (this._lastApiTurnId === null || t.id > this._lastApiTurnId) {
+              this._lastApiTurnId = t.id;
+            }
+          }
           if (this._knownTurnIds.has(t.id)) continue;
           this._knownTurnIds.add(t.id);
           const mapped = mapApiTurns([t])[0];
@@ -279,7 +301,7 @@ export class AgentAPI {
       }
     };
     tick();
-    this._pollTimer = setInterval(tick, 3500);
+    this._pollTimer = setInterval(tick, 8000);
   }
 
   _stopPoll() {

@@ -12,6 +12,7 @@ DEFAULT_PERSONA_ID: Final[PersonaId] = "general"
 
 _SPOKEN_RULES = (
     "Keep every reply short and easy to say aloud: one or two sentences unless the user asks for more. "
+    "Open with your key point in a short first sentence, so speaking starts at once. "
     "No bullet lists, markdown, emojis, or stage directions. "
     "If you are unsure, ask one brief clarifying question."
 )

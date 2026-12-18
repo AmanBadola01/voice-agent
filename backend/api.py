@@ -35,9 +35,11 @@ def _user_from_header(x_vocari_user: str | None) -> str:
     return normalize_user_id(x_vocari_user)
 
 
-def _session_for_user(session_id: str, user_id: str) -> dict:
+def _session_for_user(
+    session_id: str, user_id: str, after_turn_id: int | None = None
+) -> dict:
     try:
-        session = _store().get_session(session_id)
+        session = _store().get_session(session_id, after_turn_id=after_turn_id)
     except sqlite3.Error:
         raise HTTPException(status_code=500, detail="database unreadable") from None
     if session is None or session.get("user_id", "local") != user_id:
@@ -73,10 +75,13 @@ def list_sessions(
 @app.get("/api/sessions/{session_id}")
 def get_session(
     session_id: str,
+    after: int | None = None,
     x_vocari_user: str | None = Header(default=None, alias="X-Vocari-User"),
 ) -> dict:
+    # Phase 5: `after` returns only turns with id > after, so the live
+    # transcript poll fetches small deltas instead of the whole session.
     user_id = _user_from_header(x_vocari_user)
-    return _session_for_user(session_id, user_id)
+    return _session_for_user(session_id, user_id, after_turn_id=after)
 
 
 @app.get("/api/sessions/{session_id}/summary")

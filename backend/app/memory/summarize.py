@@ -29,6 +29,20 @@ def _parse_ts(value: str) -> datetime | None:
         return None
 
 
+def _p_ms(values: list, pct: float) -> int | None:
+    # Percentile of millisecond values, rounded to whole ms.
+    vals = [v for v in values if v is not None]
+    if not vals:
+        return None
+    ordered = sorted(vals)
+    if len(ordered) == 1:
+        return int(ordered[0])
+    rank = (len(ordered) - 1) * (pct / 100)
+    low = int(rank)
+    high = min(low + 1, len(ordered) - 1)
+    return int(round(ordered[low] + (ordered[high] - ordered[low]) * (rank - low)))
+
+
 def compute_stats(store: MemoryStore, session_id: str) -> dict:
     turns = store.get_turns(session_id)
     gaps: list[float] = []
@@ -46,6 +60,12 @@ def compute_stats(store: MemoryStore, session_id: str) -> dict:
         last = _parse_ts(turns[-1].started_at)
         if first is not None and last is not None:
             duration_s = max(0.0, (last - first).total_seconds())
+    # Phase 0: per-stage gaps measured live during the call.
+    lat = store.get_turn_latencies(session_id)
+
+    def _col(name: str) -> list:
+        return [row[name] for row in lat if row.get(name) is not None]
+
     return {
         "turns": len(turns),
         "user_turns": sum(1 for t in turns if t.speaker == "user"),
@@ -56,6 +76,17 @@ def compute_stats(store: MemoryStore, session_id: str) -> dict:
         ),
         "duration_s": round(duration_s, 1) if duration_s is not None else None,
         "avg_reply_gap_s": round(sum(gaps) / len(gaps), 1) if gaps else None,
+        "reply_gap_p50_ms": _p_ms([g * 1000 for g in gaps], 50),
+        "reply_gap_p95_ms": _p_ms([g * 1000 for g in gaps], 95),
+        "measured_turns": sum(1 for row in lat if row.get("total_ms") is not None),
+        "stt_to_llm_p50_ms": _p_ms(_col("stt_to_llm_ms"), 50),
+        "stt_to_llm_p95_ms": _p_ms(_col("stt_to_llm_ms"), 95),
+        "llm_span_p50_ms": _p_ms(_col("llm_span_ms"), 50),
+        "llm_span_p95_ms": _p_ms(_col("llm_span_ms"), 95),
+        "llm_to_tts_p50_ms": _p_ms(_col("llm_to_tts_ms"), 50),
+        "llm_to_tts_p95_ms": _p_ms(_col("llm_to_tts_ms"), 95),
+        "total_p50_ms": _p_ms(_col("total_ms"), 50),
+        "total_p95_ms": _p_ms(_col("total_ms"), 95),
     }
 
 

@@ -62,7 +62,7 @@ def get_rag_settings() -> RagSettings:
     return RagSettings(
         chroma_dir=os.getenv("CHROMA_DIR", "") or str(_BACKEND_DIR / "data" / "chroma"),
         docs_dir=os.getenv("RAG_DOCS_DIR", "") or str(_BACKEND_DIR / "documents"),
-        top_k=int(os.getenv("RAG_TOP_K", "") or "3"),
+        top_k=int(os.getenv("RAG_TOP_K", "") or "2"),
     )
 
 

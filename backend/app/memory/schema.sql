@@ -23,3 +23,13 @@ CREATE TABLE IF NOT EXISTS turns (
 );
 
 CREATE INDEX IF NOT EXISTS turns_session_idx ON turns (session_id, id);
+
+-- Phase 0 latency: one row of per-stage gaps per measured assistant turn.
+-- All gaps are milliseconds; NULL means that mark never arrived.
+CREATE TABLE IF NOT EXISTS turn_latency (
+    turn_id INTEGER PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+    stt_to_llm_ms INTEGER,
+    llm_span_ms INTEGER,
+    llm_to_tts_ms INTEGER,
+    total_ms INTEGER
+);
