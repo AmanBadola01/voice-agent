@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { agentAPI } from "./agent-api.js";
-import { ACCEPTED_EXTENSIONS } from "./config.js";
-import { listPersonas } from "./api-client.js";
-import { PERSONAS } from "./personas.js";
-import { PersonaIcon } from "./Personas.jsx";
+import { ACCEPTED_EXTENSIONS } from "../../shared/config.js";
+import { listPersonas } from "../../shared/api-client.js";
+import { PERSONAS } from "../../shared/personas.js";
+import { PersonaIcon } from "../../shared/Personas.jsx";
 
 function useDemo() {
   const [demo] = useState(() => {

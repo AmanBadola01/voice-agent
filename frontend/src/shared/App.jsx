@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Equalizer from './Equalizer.jsx';
 import { initHero } from './hero.js';
 import SessionsSection from './Sessions.jsx';
-import AgentSection from './Agent.jsx';
+import AgentSection from '../engines/pipecat/Agent.jsx';
+import LivekitSection from '../engines/livekit/LivekitSection.jsx';
 import PersonasSection from './Personas.jsx';
 import { getPersona, resolvePersonaId } from './personas.js';
 
@@ -13,7 +14,71 @@ const SECTIONS = [
   { id: 'about', label: 'About' },
 ];
 
-function Nav({ active, onSelect, onSignOut }) {
+function SwapIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M8 3L4 7l4 4" />
+      <path d="M4 7h16" />
+      <path d="M16 21l4-4-4-4" />
+      <path d="M20 17H4" />
+    </svg>
+  );
+}
+
+function LogoutIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="M16 17l5-5-5-5" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
+  );
+}
+
+// Bottom-left action dock: engine switch + sign out live here so they sit
+// in the same region as the LiveKit rail's bottom buttons.
+function EngineDock({ onSwitchEngine, onSignOut }) {
+  return (
+    <div className="engine-dock" aria-label="Engine and account">
+      <button
+        type="button"
+        className="engine-dock__btn"
+        onClick={onSwitchEngine}
+        title="Switch to LiveKit"
+        aria-label="Switch to LiveKit"
+      >
+        <SwapIcon />
+      </button>
+      <button
+        type="button"
+        className="engine-dock__btn"
+        onClick={onSignOut}
+        title="Sign out"
+        aria-label="Sign out"
+      >
+        <LogoutIcon />
+      </button>
+    </div>
+  );
+}
+
+function Nav({ active, onSelect }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pick = (id) => {
     onSelect(id);
@@ -41,13 +106,6 @@ function Nav({ active, onSelect, onSignOut }) {
             {s.label}
           </button>
         ))}
-        <button
-          type="button"
-          className="nav__signout nav__signout--desk"
-          onClick={onSignOut}
-        >
-          Sign out
-        </button>
       </nav>
       <button
         className="nav__burger"
@@ -72,17 +130,6 @@ function Nav({ active, onSelect, onSignOut }) {
               {s.label}
             </button>
           ))}
-          <button
-            type="button"
-            className="nav__signout nav__signout--mob"
-            role="menuitem"
-            onClick={() => {
-              setMenuOpen(false);
-              onSignOut();
-            }}
-          >
-            Sign out
-          </button>
         </div>
       )}
     </header>
@@ -292,6 +339,23 @@ export default function App({ onSignOut }) {
     }
   });
   const [resumeId, setResumeId] = useState(null);
+  // LiveKit light/dark theme, toggled by the rail button in LivekitSection.
+  // Lives here so the choice survives switching engines and back.
+  const [theme, setTheme] = useState('light');
+  const toggleTheme = useCallback(() => {
+    setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+  }, []);
+  // Voice engine switch: 'livekit' renders the LiveKit UI full-screen;
+  // switching back restores the section the user came from.
+  const prevSectionRef = useRef('agent');
+  const selectEngine = useCallback((id) => {
+    if (id === 'livekit') {
+      if (active !== 'livekit') prevSectionRef.current = active;
+      setActive('livekit');
+    } else if (active === 'livekit') {
+      setActive(prevSectionRef.current || 'agent');
+    }
+  }, [active]);
 
   // Manual voice switch: always starts a fresh chat.
   const selectPersona = useCallback((id) => {
@@ -350,11 +414,16 @@ export default function App({ onSignOut }) {
 
   const isHome = active === 'home';
 
+  if (active === 'livekit') {
+    return <LivekitSection theme={theme} onToggleTheme={toggleTheme} onBack={() => selectEngine('pipecat')} onSignOut={onSignOut} />;
+  }
+
   return (
     <>
       <div className="sky" aria-hidden="true"></div>
       <div className="page">
-        <Nav active={active} onSelect={setActive} onSignOut={onSignOut} />
+        <Nav active={active} onSelect={setActive} />
+        <EngineDock onSwitchEngine={() => selectEngine('livekit')} onSignOut={onSignOut} />
         {showEq && <Equalizer />}
         <main className="hero">
           {isHome ? <HeroCopy onTryAgent={() => { setResumeId(null); setActive('agent'); }} /> : active === 'sessions' ? <SessionsSection onResume={resumeSession} /> : active === 'agent' ? <AgentSection persona={getPersona(personaId)} onSelectPersona={selectPersona} onSyncPersona={syncPersona} contextId={resumeId} onClearContext={() => setResumeId(null)} onBrowseSessions={() => setActive('sessions')} /> : active === 'about' ? <AboutPanel /> : <PersonasSection onTry={selectPersona} />}

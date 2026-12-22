@@ -429,6 +429,35 @@ body {
   border-radius: 1px;
   background: var(--cyan);
 }
+/* Bottom-left action dock: engine switch + sign out, mirroring the
+   LiveKit rail's bottom buttons. Fixed so it stays put on every section. */
+.engine-dock {
+  position: fixed;
+  left: clamp(1rem, 3vw, 2rem);
+  bottom: clamp(1rem, 3vw, 2rem);
+  z-index: 20;
+  display: flex;
+  gap: 0.6rem;
+}
+.engine-dock__btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: #fff;
+  background: rgba(8, 14, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.engine-dock__btn:hover {
+  border-color: rgba(70, 220, 236, 0.6);
+}
+.engine-dock__btn svg {
+  width: 21px;
+  height: 21px;
+}
 .brand--btn {
   font: inherit;
   color: inherit;
@@ -1207,38 +1236,7 @@ body.page-scroll .page { height: auto; min-height: 100vh; overflow: visible; }
   width: 100%;
   margin-top: 0.35rem;
 }
-.nav__signout {
-  margin-left: 0.5rem;
-  font: inherit;
-  font-size: 0.85rem;
-  color: rgba(255, 255, 255, 0.75);
-  background: none;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 999px;
-  padding: 0.4rem 0.85rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.nav__signout:hover {
-  color: #fff;
-  border-color: rgba(70, 220, 236, 0.45);
-}
-.nav__menu .nav__signout {
-  width: 100%;
-  margin-top: 0.5rem;
-  margin-left: 0;
-}
 
-@media (max-width: 699px) {
-  .nav__signout--desk {
-    display: none;
-  }
-}
-@media (min-width: 700px) {
-  .nav__signout--mob {
-    display: none;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .login-card {

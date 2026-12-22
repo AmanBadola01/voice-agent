@@ -3,7 +3,7 @@ const path = require("path");
 
 const root = path.join(__dirname);
 
-const apiPath = path.join(root, "src", "agent-api.js");
+const apiPath = path.join(root, "src", "engines", "pipecat", "agent-api.js");
 let api = fs.readFileSync(apiPath, "utf8");
 if (!api.includes("disconnectVoice")) {
   api = api.replace(
@@ -16,7 +16,7 @@ if (!api.includes("disconnectVoice")) {
   console.log("agent-api already patched");
 }
 
-const acPath = path.join(root, "src", "AgentConsole.jsx");
+const acPath = path.join(root, "src", "engines", "pipecat", "AgentConsole.jsx");
 let ac = fs.readFileSync(acPath, "utf8");
 const oldConnect = `  useEffect(() => {\n    agentAPI.connect(persona.id);\n  }, [persona.id]);`;
 const newConnect = `  useEffect(() => {\n    agentAPI.connect(persona.id);\n    return () => {\n      void agentAPI.disconnectVoice();\n    };\n  }, [persona.id]);`;

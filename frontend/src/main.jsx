@@ -1,9 +1,9 @@
 import React, { useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.jsx';
-import Login from './Login.jsx';
-import { AuthAPI } from './auth.js';
-import './index.css';
+import App from './shared/App.jsx';
+import Login from './shared/Login.jsx';
+import { AuthAPI } from './shared/auth.js';
+import './shared/index.css';
 
 function Root() {
   const [authed, setAuthed] = useState(() => AuthAPI.isAuthenticated());

@@ -7,9 +7,9 @@ import {
   mapApiTurns,
   uploadDocument,
   deleteDocument,
-} from "./api-client.js";
-import { ACCEPTED_EXTENSIONS } from "./config.js";
-import { resolvePersonaId } from "./personas.js";
+} from "../../shared/api-client.js";
+import { ACCEPTED_EXTENSIONS } from "../../shared/config.js";
+import { resolvePersonaId } from "../../shared/personas.js";
 import { VoiceClient } from "./voice-client.js";
 
 let uid = 0;

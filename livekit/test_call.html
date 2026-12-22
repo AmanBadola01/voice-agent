@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- Phase 2 dev-only test page: join a LiveKit room and talk to one persona. -->
+<!-- Not the Phase 5 UI. Serve from localhost so the browser allows the mic. -->
+<!-- Run: python -m http.server 8000 (inside livekit/), open http://localhost:8000/test_call.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- Empty icon so browsers skip the favicon request. -->
+<link rel="icon" href="data:," />
+<title>Phase 2 test call (personas)</title>
+<!-- Pinned LiveKit JS client; exposes the global LivekitClient. -->
+<script src="https://unpkg.com/livekit-client@2.9.1/dist/livekit-client.umd.js"></script>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+  label { display: block; margin: 0.5rem 0; }
+  input { width: 100%; padding: 0.4rem; box-sizing: border-box; }
+  button { padding: 0.5rem 1rem; margin: 0.5rem 0.5rem 0 0; }
+  #log { background: #111; color: #0f0; padding: 0.75rem; min-height: 160px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Phase 2 test call (personas)</h1>
+<!-- Connection settings; query params (?room=x) override these defaults. -->
+<label>LiveKit URL <input id="livekitUrl" value="ws://localhost:7880" /></label>
+<label>Token server <input id="tokenBase" value="http://127.0.0.1:8001" /></label>
+<label>Room <input id="room" value="call" /></label>
+<label>Your name <input id="identity" value="caller" /></label>
+<label>Persona <input id="persona" value="general" /></label>
+<label>Session id (keep same when switching persona) <input id="sessionId" value="" placeholder="empty = new session" /></label>
+<label>User id (use your Pipecat login email when resuming its sessions) <input id="userId" value="" placeholder="empty = local" /></label>
+<button id="join">Join + unmute mic</button>
+<button id="switch" disabled>Switch persona (rejoin same room)</button>
+<button id="leave" disabled>Leave</button>
+<!-- Agent audio plays here once the worker publishes its track. -->
+<audio id="agentAudio" autoplay></audio>
+<pre id="log"></pre>
+<script>
+// One log line per event; headless checks and humans read the same lines.
+const logEl = document.getElementById("log");
+function say(msg) { logEl.textContent += msg + "\n"; }
+// Query params let tests and owners preset fields without editing the file.
+const params = new URLSearchParams(location.search);
+for (const [key, id] of [["livekitUrl", "livekitUrl"], ["tokenBase", "tokenBase"],
+    ["room", "room"], ["identity", "identity"], ["persona", "persona"], ["sessionId", "sessionId"], ["userId", "userId"]]) {
+  if (params.get(key)) document.getElementById(id).value = params.get(key);
+}
+let room = null;
+// Join with the current form values; session id stays empty for a new session.
+async function joinRoom() {
+  const livekitUrl = document.getElementById("livekitUrl").value.trim();
+  const tokenBase = document.getElementById("tokenBase").value.trim().replace(/\/$/, "");
+  const roomName = document.getElementById("room").value.trim();
+  const identity = document.getElementById("identity").value.trim();
+  const persona = document.getElementById("persona").value.trim() || "general";
+  const sessionId = document.getElementById("sessionId").value.trim();
+  const userId = document.getElementById("userId").value.trim();
+  try {
+    // Ask our own token server for a join token (never mint tokens in-page).
+    let tokenUrl = tokenBase + "/livekit/token?room=" + encodeURIComponent(roomName)
+      + "&identity=" + encodeURIComponent(identity) + "&persona_id=" + encodeURIComponent(persona);
+    if (sessionId) tokenUrl += "&session_id=" + encodeURIComponent(sessionId);
+    if (userId) tokenUrl += "&user_id=" + encodeURIComponent(userId);
+    const res = await fetch(tokenUrl);
+    if (!res.ok) throw new Error("token server said " + res.status);
+    const { token, url } = await res.json();
+    say("TOKEN_OK room=" + roomName);
+    // Connect to the room the token server named (falls back to the box above).
+    room = new LivekitClient.Room();
+    // Log it when the agent joins the room.
+    room.on(LivekitClient.RoomEvent.ParticipantConnected, (p) => say("AGENT_JOINED " + p.identity));
+    // Play whatever audio the agent publishes.
+    room.on(LivekitClient.RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === LivekitClient.Track.Kind.Audio) {
+        track.attach(document.getElementById("agentAudio"));
+        say("AGENT_AUDIO on");
+      }
+    });
+    await room.connect(url || livekitUrl, token);
+    say("ROOM_CONNECTED room=" + roomName + " persona=" + persona);
+    // Publish the mic so the worker hears you.
+    await room.localParticipant.setMicrophoneEnabled(true);
+    say("MIC_ON talk now");
+    document.getElementById("join").disabled = true;
+    document.getElementById("switch").disabled = false;
+    document.getElementById("leave").disabled = false;
+  } catch (err) {
+    say("ERROR " + (err && err.message ? err.message : err));
+  }
+}
+document.getElementById("join").onclick = joinRoom;
+document.getElementById("switch").onclick = async () => {
+  // Rejoin the same room with the new persona; keep session id for context.
+  if (room) { await room.disconnect(); room = null; }
+  say("SWITCHING to persona=" + document.getElementById("persona").value.trim());
+  await joinRoom();
+};
+document.getElementById("leave").onclick = async () => {
+  // Leave cleanly so the worker closes the session and frees the job.
+  if (room) { await room.disconnect(); room = null; }
+  say("LEFT");
+  document.getElementById("join").disabled = false;
+  document.getElementById("switch").disabled = true;
+  document.getElementById("leave").disabled = true;
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Install only inside livekit/.venv (separate from backend/.venv).
+livekit-agents>=1.0
+livekit-plugins-google>=1.0
+livekit-plugins-openai>=1.0
+livekit-plugins-silero>=1.0
+livekit-plugins-deepgram>=1.0
+livekit-plugins-cartesia>=1.0
+livekit-api>=1.0
+python-dotenv>=1.0.0
+# Phase 3: shared document index (same ChromaDB pin as the Pipecat backend).
+chromadb==1.5.9
+# chromadb 1.5.9 needs the 0.x tokenizer API (1.0 removed enable_truncation).
+tokenizers<1
+# Token server (Phase 0) — same pins as the Pipecat memory API.
+fastapi==0.166.0
+uvicorn==0.56.0
+# Phase 4: shared memory helpers need loguru; the Step E check imports the API.
+loguru==0.8.0
+python-multipart==0.0.37
