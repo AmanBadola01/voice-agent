@@ -1,7 +1,7 @@
 import { PipecatClient } from "@pipecat-ai/client-js";
 import { SmallWebRTCTransport } from "@pipecat-ai/small-webrtc-transport";
-import { botOfferEndpoint } from "./config.js";
-import { AuthAPI } from "./auth.js";
+import { botOfferEndpoint } from "../../shared/config.js";
+import { AuthAPI } from "../../shared/auth.js";
 
 /**
  * Merge bot text chunks without duplicating cumulative or repeated sentences.

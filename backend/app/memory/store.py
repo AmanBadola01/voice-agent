@@ -88,6 +88,25 @@ class MemoryStore:
         finally:
             conn.close()
 
+    def delete_session(self, session_id: str, user_id: str) -> bool:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?",
+                (session_id, user_id),
+            ).fetchone()
+            if row is None:
+                return False
+            conn.execute("DELETE FROM turns WHERE session_id = ?", (session_id,))
+            conn.execute(
+                "DELETE FROM sessions WHERE id = ? AND user_id = ?",
+                (session_id, user_id),
+            )
+            conn.commit()
+            return True
+        finally:
+            conn.close()
+
     def session_exists(self, session_id: str) -> bool:
         conn = self._connect()
         try:
@@ -276,7 +295,7 @@ class MemoryStore:
         try:
             rows = conn.execute(
                 "SELECT s.id, s.persona_id, s.started_at, s.ended_at, "
-                "s.summary IS NOT NULL, COUNT(t.id) FROM sessions s "
+                "s.summary, s.summary IS NOT NULL, COUNT(t.id) FROM sessions s "
                 "LEFT JOIN turns t ON t.session_id = s.id "
                 "WHERE s.user_id = ? "
                 "GROUP BY s.id ORDER BY s.started_at DESC, s.rowid DESC "
@@ -289,8 +308,9 @@ class MemoryStore:
                     "persona_id": row[1],
                     "started_at": row[2],
                     "ended_at": row[3],
-                    "has_summary": bool(row[4]),
-                    "turn_count": int(row[5]),
+                    "summary": row[4],
+                    "has_summary": bool(row[5]),
+                    "turn_count": int(row[6]),
                 }
                 for row in rows
             ]

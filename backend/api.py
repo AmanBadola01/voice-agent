@@ -110,3 +110,18 @@ def get_metrics(
     except (TypeError, ValueError):
         raise HTTPException(status_code=500, detail="metrics unreadable") from None
     return {"session_id": session_id, "metrics": metrics}
+
+
+@app.delete("/api/sessions/{session_id}")
+def delete_session(
+    session_id: str,
+    x_vocari_user: str | None = Header(default=None, alias="X-Vocari-User"),
+) -> dict:
+    user_id = _user_from_header(x_vocari_user)
+    try:
+        deleted = _store().delete_session(session_id, user_id)
+    except sqlite3.Error:
+        raise HTTPException(status_code=500, detail="database unreadable") from None
+    if not deleted:
+        raise HTTPException(status_code=404, detail="session not found")
+    return {"session_id": session_id, "deleted": True}

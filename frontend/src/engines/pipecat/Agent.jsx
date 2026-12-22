@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { mapApiTurns } from './api-client.js';
-import { getSessionById } from './sessionsData.js';
+import { mapApiTurns } from '../../shared/api-client.js';
+import { getSessionById } from '../../shared/sessionsData.js';
 import AgentConsole from './AgentConsole.jsx';
 
 export default function AgentSection({

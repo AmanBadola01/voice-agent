@@ -12,7 +12,7 @@ the backend only through the interfaces below — no shared code, no file reads.
 | Voice bot (WebRTC) | `scripts\run_bot.bat` | `http://localhost:7860/client` (Pipecat runner + test client) |
 | Both at once | `scripts\run_all.bat` | both of the above |
 
-## Memory API (`api.py`, read-only)
+## Memory API (`api.py`)
 
 No CORS is configured. The next UI must add CORS (or a same-origin proxy)
 when it starts calling these from a browser. Suggested snippet for that day:
@@ -30,10 +30,11 @@ app.add_middleware(
 | Method + path | Returns |
 |---------------|---------|
 | `GET /api/health` | `{"status": "ok", "sessions": <int>}` |
-| `GET /api/sessions?limit=50` | `{"sessions": [{id, persona_id, started_at, ended_at, turn_count, has_summary, has_metrics, ...}]}` (newest first) |
+| `GET /api/sessions?limit=50` | `{"sessions": [{id, persona_id, started_at, ended_at, turn_count, has_summary, summary, ...}]}` (newest first) |
 | `GET /api/sessions/{id}` | `{id, persona_id, started_at, ended_at, summary, metrics, turns: [{id, speaker, text, started_at}]}` |
 | `GET /api/sessions/{id}/summary` | `{"session_id": ..., "summary": "..."}` (plain prose with Topics/Decisions/Action-items headings; 404 when missing) |
 | `GET /api/sessions/{id}/metrics` | `{"session_id": ..., "metrics": {turns, user_turns, assistant_turns, duration_s, avg_reply_gap_s, ...}}` (404 when missing) |
+| `DELETE /api/sessions/{id}` | `{"session_id": ..., "deleted": true}` (removes the session row plus all its turns for your user; 404 when unknown) |
 
 Notes:
 
@@ -41,7 +42,7 @@ Notes:
   channel field. Map real turns to one channel or leave the field optional.
 - Errors are FastAPI `HTTPException`s: 404 for unknown session/summary/metrics,
   500 when the database is unreadable.
-- The API never writes. All rows are written by the voice pipeline.
+- The API writes only session deletes (`DELETE`). All other rows are written by the voice pipeline.
 
 ## Voice bot (`bot.py` + `app/pipeline.py`)
 
@@ -93,7 +94,7 @@ There is no HTTP route for personas or previews today; the next UI needs
 ## Storage
 
 - `backend/data/memory.db` — SQLite (`sessions`, `turns`); single writer
-  (the bot) plus read-only API. Local disk only.
+  (the bot) plus API session deletes. Local disk only.
 - `backend/data/` is git-ignored; never commit user documents or the vector DB.
 
 ## Health checks (run from `backend/` with the venv)
